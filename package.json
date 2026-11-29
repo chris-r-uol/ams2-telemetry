@@ -1,7 +1,7 @@
 {
   "name": "ams2-telemetry",
   "version": "0.1.0",
-  "description": "Live telemetry dashboard and driving coach for Automobilista 2 that runs in your browser.",
+  "description": "Live telemetry dashboard and driving coach for Automobilista 2 and Assetto Corsa Competizione that runs in your browser.",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -19,18 +19,22 @@
   "keywords": [
     "automobilista-2",
     "ams2",
+    "assetto-corsa-competizione",
+    "acc",
     "sim-racing",
     "telemetry",
     "driving-coach",
     "project-cars-2",
-    "udp"
+    "udp",
+    "shared-memory"
   ],
   "scripts": {
     "start": "vite build --logLevel warn && node --disable-warning=ExperimentalWarning src/server/index.ts",
     "demo": "vite build --logLevel warn && node --disable-warning=ExperimentalWarning src/server/index.ts --source demo",
+    "demo:acc": "vite build --logLevel warn && node --disable-warning=ExperimentalWarning src/server/index.ts --source demo --game acc",
     "replay": "vite build --logLevel warn && node --disable-warning=ExperimentalWarning src/server/index.ts --source replay --file",
     "dev": "node --disable-warning=ExperimentalWarning --watch-path=src/server --watch-path=src/shared src/server/index.ts --dev --source demo",
-    "dev:udp": "node --disable-warning=ExperimentalWarning --watch-path=src/server --watch-path=src/shared src/server/index.ts --dev --source udp",
+    "dev:udp": "node --disable-warning=ExperimentalWarning --watch-path=src/server --watch-path=src/shared src/server/index.ts --dev --source game",
     "demo:send-udp": "node --disable-warning=ExperimentalWarning src/server/tools/send-demo-udp.ts",
     "build": "vite build",
     "typecheck": "tsc --noEmit",

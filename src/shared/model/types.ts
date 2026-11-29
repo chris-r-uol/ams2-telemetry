@@ -6,7 +6,19 @@ import type { PedalTechnique } from '../analysis/pedals.ts';
 import type { Habit } from '../analysis/session.ts';
 
 export type Quad = [number, number, number, number];
+/**
+ * Where telemetry comes from. `'udp'` is live from a game: Automobilista 2 over UDP or
+ * Assetto Corsa Competizione over shared memory. The name predates ACC support and is
+ * kept so saved sessions stay readable.
+ */
 export type SourceKind = 'udp' | 'demo' | 'replay';
+
+/** The games the app reads. Sessions saved before ACC support have no game and are AMS2. */
+export const GAMES = ['ams2', 'acc'] as const;
+export type GameId = (typeof GAMES)[number];
+
+/** Whether a game is sending telemetry: not at all, from its menus, or from a session. */
+export type GamePresence = 'absent' | 'menus' | 'session';
 
 /**
  * Columnar per-lap telemetry, one entry per telemetry tick.
@@ -93,10 +105,12 @@ export interface SessionMeta {
   startedAt: number;
   updatedAt: number;
   source: SourceKind;
+  /** The game the session was driven in. Missing on sessions saved before ACC support: those are AMS2. */
+  game?: GameId;
   track: TrackInfo;
   car: string;
   carClass: string;
-  /** Where `car` came from. AMS2 doesn't name the player's car, so usually it's you, or your last choice. */
+  /** Where `car` came from. AMS2 doesn't name the player's car, so there it's usually you, or your last choice. ACC names it. */
   carSource?: 'game' | 'chosen' | 'remembered';
   /** Cars the game named in this session, offered when you pick yours. */
   vehicles?: string[];
@@ -135,6 +149,8 @@ export interface FuelState {
 export interface LiveFrame {
   at: number;
   source: SourceKind;
+  /** The game the telemetry is coming from, once one has been heard. */
+  game: GameId | null;
   /** Packets have arrived within the last couple of seconds. */
   receiving: boolean;
   gameState: GameState;
@@ -340,6 +356,8 @@ export interface RecordingStatus {
 
 export interface RecordingInfo {
   name: string;
+  /** The game recorded, from the file's extension: .ams2rec or .accrec. */
+  game: GameId;
   sizeBytes: number;
   startedAt: number;
   durationMs: number | null;
@@ -362,6 +380,12 @@ export interface ReplayStatus {
 export interface SourceStatus {
   source: SourceKind;
   detail: string;
+  /** The game feeding the dashboard now. Null until one is heard. */
+  game: GameId | null;
+  /** What each game is doing, for the waiting screen. Only filled in when listening for the games. */
+  games: Record<GameId, GamePresence> | null;
+  /** Why ACC can't be read here, if it can't (not Windows, PowerShell missing). */
+  accUnavailable: string | null;
   /** Demo or replay speed, which the dashboard can change. Null when the game is the source. */
   playbackSpeed: number | null;
   /** The demo or replay is paused. */

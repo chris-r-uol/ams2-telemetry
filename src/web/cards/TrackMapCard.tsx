@@ -7,7 +7,7 @@ import type { LapFeedback } from '../../shared/model/types.ts';
 import { TrackMap, type MapSegment } from '../components/TrackMap.tsx';
 import { api, useApi, type LiveReferenceDto } from '../lib/api.ts';
 import { useLive } from '../lib/live.ts';
-import { useSettings } from '../lib/settings.ts';
+import { mirrorFor, useSettings } from '../lib/settings.ts';
 import { LiveCard, type CardSize } from './parts.tsx';
 
 /** The reference lap the map is drawn from, refetched when the session or reference changes. */
@@ -32,7 +32,7 @@ export function useCostlyCorners(reference: LiveReferenceDto | null, feedback: L
 export function LiveTrackMap({ reference, segments }: { reference: LiveReferenceDto | null; segments?: MapSegment[] }) {
   const x = useLive((s) => s.frame?.x ?? 0);
   const z = useLive((s) => s.frame?.z ?? 0);
-  const { mirrorMap } = useSettings();
+  const mirrorMap = mirrorFor(useSettings(), useLive((s) => s.frame?.game));
   return (
     <TrackMap
       x={reference?.resampled.x ?? []}

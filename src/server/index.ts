@@ -1,9 +1,9 @@
 /**
  * AMS2 Telemetry Coach: command-line entry point.
  *
- *   npm start                      listen for the game on UDP 5606
+ *   npm start                      listen for AMS2 (UDP 5606) and ACC (shared memory, Windows)
  *   npm run demo                   simulated driver, no game needed
- *   npm run replay -- file.ams2rec replay a recording
+ *   npm run replay -- file.ams2rec replay a recording (.ams2rec or .accrec)
  *
  * Run with --help for every option.
  */
@@ -15,9 +15,11 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { ViteDevServer } from 'vite';
+import { GAME_NAMES } from '../shared/format.ts';
 import type { SourceKind, SourceStatus } from '../shared/model/types.ts';
 import { DEFAULT_UDP_PORT } from '../shared/protocol/constants.ts';
 import { AnalysisService } from './analysis-service.ts';
+import { AccTranscoder } from './demo/acc-transcoder.ts';
 import { DemoSimulator } from './demo/simulator.ts';
 import { createRequestHandler } from './http.ts';
 import { LiveCoach } from './live-coach.ts';
@@ -25,9 +27,12 @@ import { attachLiveSocket } from './live-socket.ts';
 import { Playback } from './playback.ts';
 import { RecordingManager } from './recordings.ts';
 import { SessionManager } from './session-manager.ts';
+import { accUnavailableReason, startAccSource, type AccBridgeState } from './sources/acc.ts';
 import { startReplay } from './sources/replay.ts';
 import { startUdpSource } from './sources/udp.ts';
 import { SessionStore } from './storage.ts';
+import { AccFeed } from './telemetry/acc-feed.ts';
+import { Ams2Feed } from './telemetry/ams2-feed.ts';
 import { TelemetryHub } from './telemetry/hub.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -39,8 +44,13 @@ AMS2 Telemetry Coach ${version}
 Usage: npm start -- [options]
 
 Sources
-  --source <udp|demo|replay>  Where telemetry comes from (default: udp)
+  --source <game|demo|replay> Where telemetry comes from (default: game). "game"
+                              listens for Automobilista 2 (UDP) and Assetto Corsa
+                              Competizione (shared memory, Windows) at once and
+                              follows whichever you drive. "udp" means the same.
   --udp-port <port>           UDP port AMS2 sends to (default: ${DEFAULT_UDP_PORT})
+  --no-acc                    Don't listen for ACC
+  --game <ams2|acc>           Demo: send the simulated driver as AMS2 or ACC telemetry
   --file <path>               Recording to replay (with --source replay)
   --speed <n>                 Playback speed for demo/replay (default: 1; also in the dashboard)
   --loop                      Loop the replay
@@ -62,8 +72,10 @@ Dashboard
 
 const { values } = parseArgs({
   options: {
-    source: { type: 'string', short: 's', default: 'udp' },
+    source: { type: 'string', short: 's', default: 'game' },
     'udp-port': { type: 'string', default: String(DEFAULT_UDP_PORT) },
+    'no-acc': { type: 'boolean', default: false },
+    game: { type: 'string', default: 'ams2' },
     file: { type: 'string', short: 'f' },
     speed: { type: 'string', default: '1' },
     loop: { type: 'boolean', default: false },
@@ -91,8 +103,11 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-const source = values.source as SourceKind;
-if (!['udp', 'demo', 'replay'].includes(source)) fail(`Unknown source "${values.source}". Use udp, demo or replay.`);
+// "game" is the name people use; "udp" is the older one, and what saved sessions call it.
+const source = (values.source === 'game' ? 'udp' : values.source) as SourceKind;
+if (!['udp', 'demo', 'replay'].includes(source)) fail(`Unknown source "${values.source}". Use game, demo or replay.`);
+if (!['ams2', 'acc'].includes(values.game!)) fail(`Unknown game "${values.game}". Use ams2 or acc.`);
+const demoGame = values.game === 'acc' ? 'acc' : 'ams2';
 const port = Number(values.port);
 const udpPort = Number(values['udp-port']);
 const playbackSpeed = Math.max(0.1, Number(values.speed) || 1);
@@ -101,7 +116,10 @@ const dataDir = resolve(values.data!);
 
 const store = new SessionStore(dataDir);
 const analysis = new AnalysisService(store);
-const hub = new TelemetryHub();
+const hub = new TelemetryHub([
+  new Ams2Feed(),
+  new AccFeed({ onAxesLearned: (axes) => console.log(`  ACC axes learned from driving: ${axes}`) }),
+]);
 const manager = new SessionManager(hub, store, analysis, source);
 const coach = new LiveCoach(manager, analysis);
 
@@ -111,6 +129,7 @@ const recordings = new RecordingManager({
   appVersion: version,
   priming: () => hub.primingPackets(),
   context: () => ({
+    game: hub.game,
     track: hub.context.track ? [hub.context.track.location, hub.context.track.variation].filter(Boolean).join(' ') : null,
     car: hub.context.car || null,
     sessionId: manager.session?.id ?? null,
@@ -129,8 +148,21 @@ setInterval(() => recordings.idleCheck(), 5000).unref();
 
 const ingest = (bytes: Uint8Array, at: number = Date.now()) => playback.ingest(bytes, at);
 
+/** Why ACC can't be read, while that's so: not Windows, not allowed, or the bridge failing. */
+let accProblem: string | null = null;
+
 switch (source) {
   case 'udp': {
+    const acc = values['no-acc']
+      ? null
+      : startAccSource({
+          onPacket: ingest,
+          onState: ({ state, detail }: AccBridgeState) => {
+            const problem = state === 'unavailable' || state === 'denied' || state === 'error' ? detail : null;
+            if (problem && problem !== accProblem && state !== 'unavailable') console.error(`  ACC: ${problem}`);
+            accProblem = problem;
+          },
+        });
     const udp = startUdpSource({
       port: udpPort,
       onPacket: ingest,
@@ -141,12 +173,26 @@ switch (source) {
         console.error('UDP error:', error.message);
       },
     });
-    // The game keeps sending while a replay plays; its packets are ignored until the replay stops.
-    playback.setBase({ detail: () => `Listening for Automobilista 2 on UDP port ${udpPort}`, close: udp.close });
+    // The games keep sending while a replay plays; their packets are ignored until the replay stops.
+    playback.setBase({
+      detail: () => {
+        const presence = hub.presence();
+        if (hub.game === 'acc' && presence.acc !== 'absent') return `${GAME_NAMES.acc.full} (shared memory)`;
+        if (hub.game === 'ams2' && presence.ams2 !== 'absent') return `${GAME_NAMES.ams2.full} on UDP port ${udpPort}`;
+        const listeningForAcc = acc && !accUnavailableReason();
+        return `Listening for ${GAME_NAMES.ams2.full} on UDP port ${udpPort}${listeningForAcc ? ` and for ${GAME_NAMES.acc.full}` : ''}`;
+      },
+      close: () => {
+        udp.close();
+        acc?.close();
+      },
+    });
     break;
   }
   case 'demo': {
-    const demo = new DemoSimulator(ingest, { speed: playbackSpeed });
+    // As ACC, the simulated driver's packets go through the same conversion as ACC's shared memory would.
+    const transcoder = demoGame === 'acc' ? new AccTranscoder((frame) => ingest(frame)) : null;
+    const demo = new DemoSimulator(transcoder ? (bytes) => transcoder.push(bytes) : ingest, { speed: playbackSpeed });
     const prefill = Math.max(0, Math.floor(Number(values.prefill) || 0));
     if (prefill > 0) {
       console.log(`  Simulating ${prefill} laps…`);
@@ -154,7 +200,7 @@ switch (source) {
     }
     demo.start();
     playback.setBase({
-      detail: () => `Demo driver at ${demo.track.location} (${playback.currentSpeed}× speed)`,
+      detail: () => `Demo driver at ${demo.track.location}, as ${GAME_NAMES[demoGame].short} (${playback.currentSpeed}× speed)`,
       setSpeed: (next) => demo.setSpeed(next),
       setPaused: (paused) => (paused ? demo.stop() : demo.start()),
       close: () => demo.stop(),
@@ -184,6 +230,9 @@ switch (source) {
 
 const status = (): SourceStatus => ({
   ...playback.status(),
+  game: hub.game,
+  games: source === 'udp' && !playback.replaying ? hub.presence() : null,
+  accUnavailable: source === 'udp' ? (values['no-acc'] ? 'Not listening for ACC (--no-acc).' : accProblem) : null,
   packetsPerSecond: hub.packetsPerSecond,
   packetCounts: hub.packetCounts,
   lastPacketAt: hub.lastPacketAt,
@@ -221,6 +270,11 @@ server.on(
 );
 const live = attachLiveSocket(server, { manager, hub, coach, status, version, frameRate });
 playback.onChange(() => live.resync());
+// A different game took over: everything browsers hold belongs to the old one.
+hub.onGameChange((game, previous) => {
+  if (previous) console.log(`  Now reading ${GAME_NAMES[game].full}`);
+  live.resync();
+});
 
 server.on('error', (error: NodeJS.ErrnoException) => {
   if (error.code === 'EADDRINUSE') fail(`Port ${port} is already in use. Try: npm start -- --port ${port + 1}`);
@@ -239,7 +293,9 @@ server.listen(port, values.host, () => {
   lines.push(`  Sessions    ${store.root}`);
   lines.push(`  Recordings  ${recordings.dir}${recordings.status ? ' (recording now)' : recordings.autoRecord ? ' (recording every session)' : ''}`);
   if (source === 'udp') {
-    lines.push('', '  In AMS2: Options → System → UDP Frequency 1, UDP Protocol Version "Project CARS 2"');
+    lines.push('', '  AMS2: Options → System → UDP Frequency 1, UDP Protocol Version "Project CARS 2"');
+    const accReason = values['no-acc'] ? 'not listening (--no-acc)' : accUnavailableReason();
+    lines.push(`  ACC:  ${accReason ?? 'nothing to set up; run this on the PC you race on'}`);
   }
   lines.push('', '  Press Ctrl+C to stop.', '');
   console.log(lines.join('\n'));

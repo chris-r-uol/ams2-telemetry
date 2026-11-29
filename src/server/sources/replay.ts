@@ -8,7 +8,7 @@ export interface RecordedPacket {
   bytes: Uint8Array;
 }
 
-/** Stream packets out of a .ams2rec file without loading it all into memory. */
+/** Stream packets out of a .ams2rec or .accrec file without loading it all into memory. */
 export async function* readRecording(file: string): AsyncGenerator<RecordedPacket> {
   const stream = createReadStream(file).pipe(createGunzip());
   let buffer: Buffer = Buffer.alloc(0);
@@ -19,7 +19,7 @@ export async function* readRecording(file: string): AsyncGenerator<RecordedPacke
     if (!headerRead) {
       if (buffer.length < RECORDING_MAGIC.length) continue;
       if (buffer.toString('ascii', 0, RECORDING_MAGIC.length) !== RECORDING_MAGIC) {
-        throw new Error(`${file} is not an AMS2 telemetry recording`);
+        throw new Error(`${file} is not a telemetry recording`);
       }
       offset = RECORDING_MAGIC.length;
       headerRead = true;

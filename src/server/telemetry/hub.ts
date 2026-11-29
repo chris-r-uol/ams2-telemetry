@@ -1,26 +1,25 @@
 /**
- * Decodes raw UDP packets and merges them into one stream of "ticks" for the
- * car being viewed, plus the slower-changing session context (track, car,
- * game state, weather).
+ * Takes raw packets from every game, works out which game is being driven, and
+ * passes that game's ticks and session context on to the rest of the app.
+ *
+ * Each game has its own feed (see feed.ts). Every feed sees all of its game's
+ * packets, so it always knows the current track and car; only the active game's
+ * ticks and lap times go any further. The active game changes when another game
+ * starts a session while the current one sits in its menus or goes quiet.
  */
-import {
-  KERB_TERRAIN,
-  OFF_TRACK_TERRAIN,
-  PARTICIPANTS_PER_PACKET,
-  TyreFlag,
-  type FlagColour,
-  type GameState,
-  type PitMode,
-  type RaceState,
-  type SessionState,
+import type {
+  FlagColour,
+  GameState,
+  PitMode,
+  RaceState,
+  SessionState,
 } from '../../shared/protocol/constants.ts';
-import { decodePacket } from '../../shared/protocol/decode.ts';
-import type { ParticipantTiming, TelemetryPacket, TimingsPacket } from '../../shared/protocol/types.ts';
-import type { Quad, TrackInfo } from '../../shared/model/types.ts';
+import type { GameId, GamePresence, Quad, TrackInfo } from '../../shared/model/types.ts';
+import { AccFeed } from './acc-feed.ts';
+import { Ams2Feed } from './ams2-feed.ts';
+import { emptyContext, type FeedEvents, type GameFeed } from './feed.ts';
 
-const G = 9.80665;
-
-const PRIMING_ORDER: readonly string[] = ['gameState', 'race', 'participants', 'vehicleNames', 'classNames', 'timeStats'];
+export { toTick } from './ams2-feed.ts';
 
 /** One merged telemetry + timing sample for the viewed car, in app units. */
 export interface Tick {
@@ -92,110 +91,62 @@ export interface SessionContext {
   numParticipants: number;
 }
 
-const quad = (values: number[], scale = 1): Quad => [
-  values[0] * scale,
-  values[1] * scale,
-  values[2] * scale,
-  values[3] * scale,
-];
+/** A game that has sent nothing (or nothing from a session) for this long gives way to one that has, ms. */
+export const GAME_QUIET_MS = 3000;
 
-/**
- * AMS2's header documents tyre pressure as PSI, while PC2-era data looks like
- * kPa. Racing pressures are ~20-40 psi or ~140-280 kPa, so size tells them apart.
- */
-function pressureScale(values: number[]): number {
-  const max = Math.max(...values);
-  return max > 0 && max < 70 ? 6.894757 : 1;
+interface Activity {
+  seenAt: number | null;
+  sessionAt: number | null;
+  drivingAt: number | null;
 }
 
-export function toTick(t: TelemetryPacket, p: ParticipantTiming, viewedIndex: number, at: number): Tick {
-  let offWheels = 0;
-  let kerbMask = 0;
-  t.terrain.forEach((material, w) => {
-    if (OFF_TRACK_TERRAIN.has(material)) offWheels++;
-    if (KERB_TERRAIN.has(material)) kerbMask |= 1 << w;
-  });
-  return {
-    at,
-    viewedIndex,
-    lap: p.currentLap,
-    lapTime: p.currentTime,
-    lapDistance: p.currentLapDistance,
-    sector: p.sector,
-    lapInvalidated: p.lapInvalidated,
-    pitMode: p.pitMode,
-    raceState: p.raceState,
-    position: p.racePosition,
-    flag: p.flagColour,
-    speed: t.speed,
-    throttle: t.throttle / 255,
-    brake: t.brake / 255,
-    clutch: t.clutch / 255,
-    steering: t.steering / 127,
-    gear: t.gear,
-    numGears: t.numGears,
-    rpm: t.rpm,
-    maxRpm: t.maxRpm,
-    x: t.fullPosition[0],
-    y: t.fullPosition[1],
-    z: t.fullPosition[2],
-    latG: t.localAcceleration[0] / G,
-    lonG: -t.localAcceleration[2] / G,
-    offWheels,
-    kerbMask,
-    steeringInput: t.unfilteredSteering / 127,
-    throttleInput: t.unfilteredThrottle / 255,
-    yawRate: t.angularVelocity[1],
-    vLat: t.localVelocity[0],
-    vLon: t.localVelocity[2],
-    vertG: t.localAcceleration[1] / G,
-    pitch: t.orientation[0],
-    roll: t.orientation[2],
-    suspensionTravel: quad(t.suspensionTravel),
-    damperVelocity: quad(t.suspensionVelocity),
-    rideHeight: quad(t.rideHeight),
-    wheelRps: quad(t.tyreRps),
-    groundedMask: t.tyreFlags.reduce((mask, flags, w) => mask | ((flags & TyreFlag.OnGround ? 1 : 0) << w), 0),
-    fuelLitres: t.fuelLevel * t.fuelCapacity,
-    fuelCapacity: t.fuelCapacity,
-    tyreTempC: quad(t.tyreTemp),
-    tyrePressureKPa: quad(t.airPressure, pressureScale(t.airPressure)),
-    tyreWear: quad(t.tyreWear, 1 / 255),
-    brakeTempC: quad(t.brakeTempCelsius),
-    compound: t.tyreCompound[0] ?? '',
-  };
-}
+type GameChangeListener = (game: GameId, previous: GameId | null) => void;
 
 export class TelemetryHub {
-  readonly context: SessionContext = {
-    track: null,
-    car: '',
-    carClass: '',
-    vehicles: [],
-    driver: '',
-    gameState: 'playing',
-    sessionState: 'invalid',
-    ambientC: 0,
-    trackC: 0,
-    rain: 0,
-    numParticipants: 0,
-  };
   readonly packetCounts: Record<string, number> = {};
+  /** Last packet from the active game. */
   lastPacketAt: number | null = null;
 
-  /** Latest copy of each slow-changing packet, so a recording started mid-session stands alone. */
-  private readonly latestRaw = new Map<string, Uint8Array>();
-  private timings: TimingsPacket | null = null;
-  private viewedIndex = 0;
-  private lastOfficialLapTime = -1;
-  private readonly names = new Map<number, string>();
-  private readonly vehicles = new Map<number, { name: string; classIndex: number }>();
-  private readonly classes = new Map<number, string>();
+  private readonly feeds: readonly GameFeed[];
+  private active: GameFeed | null = null;
+  private readonly activity = new Map<GameId, Activity>();
+  private readonly idle = emptyContext();
   private readonly tickListeners = new Set<(tick: Tick) => void>();
   private readonly lapTimeListeners = new Set<(lapTime: number) => void>();
+  private readonly gameListeners = new Set<GameChangeListener>();
   private rateCount = 0;
   private rateWindowStart = 0;
   private rate = 0;
+  private readonly forward: FeedEvents = {
+    tick: (tick) => {
+      for (const listener of this.tickListeners) listener(tick);
+    },
+    officialLapTime: (time) => {
+      for (const listener of this.lapTimeListeners) listener(time);
+    },
+  };
+  /** Events from a game that isn't active, kept until it's known whether this packet brings it in. */
+  private readonly held: ({ tick: Tick } | { lapTime: number })[] = [];
+  private readonly hold: FeedEvents = {
+    tick: (tick) => this.held.push({ tick }),
+    officialLapTime: (lapTime) => this.held.push({ lapTime }),
+  };
+
+  constructor(feeds: readonly GameFeed[] = [new Ams2Feed(), new AccFeed()]) {
+    // ACC frames are recognised by their header; anything else is tried as AMS2.
+    this.feeds = [...feeds].sort((a, b) => Number(a.game === 'ams2') - Number(b.game === 'ams2'));
+    for (const feed of feeds) this.activity.set(feed.game, { seenAt: null, sessionAt: null, drivingAt: null });
+  }
+
+  /** The game feeding the app now, or null before any game has been heard. */
+  get game(): GameId | null {
+    return this.active?.game ?? null;
+  }
+
+  /** Track, car, game state and weather for the active game. */
+  get context(): SessionContext {
+    return this.active?.context ?? this.idle;
+  }
 
   onTick(listener: (tick: Tick) => void): () => void {
     this.tickListeners.add(listener);
@@ -208,128 +159,89 @@ export class TelemetryHub {
     return () => this.lapTimeListeners.delete(listener);
   }
 
-  /** Forget everything learned from the packets so far, before a different feed takes over. */
-  reset(): void {
-    Object.assign(this.context, {
-      track: null,
-      car: '',
-      carClass: '',
-      vehicles: [],
-      driver: '',
-      gameState: 'playing',
-      sessionState: 'invalid',
-      ambientC: 0,
-      trackC: 0,
-      rain: 0,
-      numParticipants: 0,
-    } satisfies SessionContext);
-    this.lastPacketAt = null;
-    this.latestRaw.clear();
-    this.timings = null;
-    this.viewedIndex = 0;
-    this.lastOfficialLapTime = -1;
-    this.names.clear();
-    this.vehicles.clear();
-    this.classes.clear();
+  /** Fires when a different game takes over the dashboard. */
+  onGameChange(listener: GameChangeListener): () => void {
+    this.gameListeners.add(listener);
+    return () => this.gameListeners.delete(listener);
   }
 
-  /** Track, names, game state and time stats as last received, in a sensible replay order. */
+  /** Forget everything learned from the packets so far, before a different feed takes over. */
+  reset(): void {
+    for (const feed of this.feeds) feed.reset();
+    for (const activity of this.activity.values()) Object.assign(activity, { seenAt: null, sessionAt: null, drivingAt: null });
+    this.active = null;
+    this.lastPacketAt = null;
+  }
+
+  /** The active game's track, names and state as last received, so a recording started now stands alone. */
   primingPackets(): Uint8Array[] {
-    const rank = (key: string) => PRIMING_ORDER.indexOf(key.slice(0, key.indexOf(':')) as (typeof PRIMING_ORDER)[number]);
-    return [...this.latestRaw.entries()]
-      .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
-      .map(([, bytes]) => bytes);
+    return this.active?.primingPackets() ?? [];
   }
 
   get packetsPerSecond(): number {
     return this.lastPacketAt !== null && Date.now() - this.lastPacketAt < 2000 ? this.rate : 0;
   }
 
-  ingest(bytes: Uint8Array, at: number = Date.now()): void {
-    this.trackRate(at);
-    const packet = decodePacket(bytes);
-    if (!packet) {
-      this.count('unrecognised');
-      return;
+  /** What each game is doing: silent, in its menus, or in a session. */
+  presence(now = Date.now()): Record<GameId, GamePresence> {
+    const out = { ams2: 'absent', acc: 'absent' } as Record<GameId, GamePresence>;
+    for (const [game, a] of this.activity) {
+      if (a.sessionAt !== null && now - a.sessionAt < GAME_QUIET_MS) out[game] = 'session';
+      else if (a.seenAt !== null && now - a.seenAt < GAME_QUIET_MS) out[game] = 'menus';
     }
-    this.count(packet.kind);
-    this.lastPacketAt = at;
-    if (PRIMING_ORDER.includes(packet.kind)) {
-      this.latestRaw.set(`${packet.kind}:${packet.header.partialPacketIndex}`, bytes.slice());
-    }
-    const ctx = this.context;
-
-    switch (packet.kind) {
-      case 'race': {
-        const r = packet.data;
-        const location = r.translatedTrackLocation || r.trackLocation;
-        const variation = r.translatedTrackVariation || r.trackVariation;
-        if (location && r.trackLength > 0) ctx.track = { location, variation, length: r.trackLength };
-        break;
-      }
-      case 'gameState':
-        ctx.gameState = packet.data.gameState;
-        ctx.sessionState = packet.data.sessionState;
-        ctx.ambientC = packet.data.ambientTemperature;
-        ctx.trackC = packet.data.trackTemperature;
-        ctx.rain = packet.data.rainDensity / 255;
-        break;
-      case 'participants': {
-        const base = Math.max(0, packet.header.partialPacketIndex - 1) * PARTICIPANTS_PER_PACKET;
-        packet.data.name.forEach((name, i) => {
-          if (name) this.names.set(base + i, name);
-        });
-        this.refreshNames();
-        break;
-      }
-      case 'vehicleNames':
-        for (const v of packet.data.vehicles) if (v.name) this.vehicles.set(v.index, v);
-        this.refreshNames();
-        break;
-      case 'classNames':
-        for (const c of packet.data.classes) if (c.name) this.classes.set(c.classIndex, c.name);
-        this.refreshNames();
-        break;
-      case 'timings': {
-        const carIndex = packet.data.participants[this.viewedIndex]?.carIndex;
-        const carChanged = carIndex !== this.timings?.participants[this.viewedIndex]?.carIndex;
-        this.timings = packet.data;
-        ctx.numParticipants = Math.max(0, packet.data.numParticipants);
-        if (carChanged) this.refreshNames();
-        break;
-      }
-      case 'timeStats': {
-        const stats = packet.data.participants[this.viewedIndex];
-        if (stats && stats.lastLapTime > 0 && Math.abs(stats.lastLapTime - this.lastOfficialLapTime) > 1e-4) {
-          this.lastOfficialLapTime = stats.lastLapTime;
-          for (const listener of this.lapTimeListeners) listener(stats.lastLapTime);
-        }
-        break;
-      }
-      case 'telemetry': {
-        const index = packet.data.viewedParticipantIndex;
-        if (index >= 0 && index !== this.viewedIndex) {
-          this.viewedIndex = index;
-          this.refreshNames();
-        }
-        const participant = this.timings?.participants[this.viewedIndex];
-        if (!participant) break;
-        const tick = toTick(packet.data, participant, this.viewedIndex, at);
-        for (const listener of this.tickListeners) listener(tick);
-        break;
-      }
-    }
+    return out;
   }
 
-  private refreshNames(): void {
-    // Vehicles are keyed by the index in each participant's timing entry. AMS2 fills it in
-    // for AI cars but not for the player, so the player's car usually stays unknown.
-    const carIndex = this.timings?.participants[this.viewedIndex]?.carIndex;
-    const vehicle = carIndex === undefined ? undefined : this.vehicles.get(carIndex);
-    this.context.driver = this.names.get(this.viewedIndex) ?? '';
-    this.context.car = vehicle?.name ?? '';
-    this.context.carClass = vehicle ? (this.classes.get(vehicle.classIndex) ?? '') : '';
-    this.context.vehicles = [...new Set([...this.vehicles.values()].map((v) => v.name))].sort();
+  /** Returns true if the packet came from the game feeding the app (so it belongs in a recording). */
+  ingest(bytes: Uint8Array, at: number = Date.now()): boolean {
+    const feed = this.feeds.find((f) => f.accepts(bytes));
+    if (!feed) {
+      this.count('unrecognised');
+      return false;
+    }
+    this.held.length = 0;
+    const kind = feed.ingest(bytes, at, feed === this.active ? this.forward : this.hold);
+    if (kind === null) {
+      this.count('unrecognised');
+      return false;
+    }
+    this.count(feed.game === 'ams2' ? kind : `${feed.game} ${kind}`);
+    const switched = this.noteActivity(feed, at);
+    if (feed !== this.active) return false;
+    this.trackRate(at);
+    this.lastPacketAt = at;
+    // The packet that brought a game in counts: its tick is the first of the new game's session.
+    if (switched) {
+      for (const event of this.held) {
+        if ('tick' in event) this.forward.tick(event.tick);
+        else this.forward.officialLapTime(event.lapTime);
+      }
+    }
+    this.held.length = 0;
+    return true;
+  }
+
+  /** Records that `feed` was heard, and hands it the dashboard if it should have it. True if it just took over. */
+  private noteActivity(feed: GameFeed, at: number): boolean {
+    const mine = this.activity.get(feed.game)!;
+    mine.seenAt = at;
+    if (feed.inSession) mine.sessionAt = at;
+    if (feed.driving) mine.drivingAt = at;
+    const current = this.active;
+    if (current === feed) return false;
+    if (current) {
+      // The game on the dashboard keeps it unless it has gone quiet, or this one is doing
+      // more: in a session while it sits in its menus, or driving while it's paused.
+      const theirs = this.activity.get(current.game)!;
+      const stale = (when: number | null) => when === null || at - when > GAME_QUIET_MS;
+      const takeOver =
+        stale(theirs.seenAt) || (feed.inSession && stale(theirs.sessionAt)) || (feed.driving && stale(theirs.drivingAt));
+      if (!takeOver) return false;
+    }
+    this.active = feed;
+    this.lastPacketAt = null;
+    for (const listener of this.gameListeners) listener(feed.game, current?.game ?? null);
+    return true;
   }
 
   private count(kind: string): void {

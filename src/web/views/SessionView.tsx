@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { summariseStints, type StintSummary } from '../../shared/analysis/stints.ts';
-import { formatLapTime, formatSectorTime, SESSION_LABELS, speedIn, speedLabel, temperatureIn, temperatureLabel } from '../../shared/format.ts';
+import { formatLapTime, formatSectorTime, SESSION_LABELS, sessionGame, speedIn, speedLabel, temperatureIn, temperatureLabel } from '../../shared/format.ts';
 import type { LapSummary, SessionMeta } from '../../shared/model/types.ts';
 import { CarPicker } from '../components/CarPicker.tsx';
 import { bestLap, bestSectors, formatSessionDate, isCoachable, LapStatus, sessionTitle } from '../components/laps.tsx';
@@ -10,7 +10,7 @@ import { api, sendJson, useApi, type InsightsDto, type StintsDto } from '../lib/
 import { useLive } from '../lib/live.ts';
 import { useRecordings, useStartReplay } from '../lib/replay.ts';
 import { href, navigate } from '../lib/router.ts';
-import { useSettings } from '../lib/settings.ts';
+import { mirrorFor, useSettings } from '../lib/settings.ts';
 import { useElementWidth } from '../lib/useElementWidth.ts';
 
 export function SessionView({ id }: { id: string }) {
@@ -23,7 +23,8 @@ export function SessionView({ id }: { id: string }) {
   const recording = useRecordings().data?.recordings.find((r) => r.sessionId === id && !r.active) ?? null;
   const replay = useStartReplay();
   const replaying = useLive((s) => recording !== null && s.status?.replay?.recording === recording.name);
-  const { units, mirrorMap } = useSettings();
+  const settings = useSettings();
+  const { units } = settings;
   const [selected, setSelected] = useState<number[]>([]);
 
   if (session.error) {
@@ -154,7 +155,7 @@ export function SessionView({ id }: { id: string }) {
       {stints.length > 1 && (
         <>
           <StintsCard session={s} stints={stints} details={stintData.data?.stints ?? null} units={units} onNoteSaved={session.reload} />
-          {stintData.data && <StintCornersCard session={s} data={stintData.data} units={units} mirror={mirrorMap} />}
+          {stintData.data && <StintCornersCard session={s} data={stintData.data} units={units} mirror={mirrorFor(settings, sessionGame(s))} />}
         </>
       )}
 

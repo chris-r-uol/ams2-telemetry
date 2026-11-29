@@ -1,9 +1,12 @@
 import { useId, type ReactNode } from 'react';
-import type { PressureUnit, SpeedUnit, TemperatureUnit } from '../../shared/format.ts';
+import { GAME_NAMES, type PressureUnit, type SpeedUnit, type TemperatureUnit } from '../../shared/format.ts';
+import type { GamePresence } from '../../shared/model/types.ts';
 import { Card } from '../components/ui.tsx';
 import { useLive } from '../lib/live.ts';
 import { updateSettings, useSettings, type ThemeSetting } from '../lib/settings.ts';
 import { TYRE_MARGIN } from '../lib/tyres.ts';
+
+const PRESENCE: Record<GamePresence, string> = { absent: 'not detected', menus: 'in its menus', session: 'in a session' };
 
 function Segmented<T extends string | number>({
   label,
@@ -103,10 +106,16 @@ export function SettingsView() {
             onChange={(textScale) => updateSettings({ textScale })}
           />
           <Toggle
-            label="Mirror the track map"
+            label="Mirror the track map in AMS2"
             hint="Turn this on if corners appear on the wrong side."
             checked={settings.mirrorMap}
             onChange={(mirrorMap) => updateSettings({ mirrorMap })}
+          />
+          <Toggle
+            label="Mirror the track map in ACC"
+            hint="ACC lays its world out differently, so it has its own switch."
+            checked={settings.mirrorMapAcc}
+            onChange={(mirrorMapAcc) => updateSettings({ mirrorMapAcc })}
           />
           <Toggle
             label="Announce completed laps"
@@ -192,7 +201,8 @@ export function SettingsView() {
           )}
         </Card>
 
-        <Card title="Automobilista 2 setup">
+        <Card title="Game setup" description="The dashboard listens for both games and follows whichever you drive.">
+          <h3 className="setting-subhead">Automobilista 2</h3>
           <ol className="steps">
             <li>
               In the game, open <strong>Options → System</strong>.
@@ -208,8 +218,21 @@ export function SettingsView() {
               monitor.
             </li>
           </ol>
-          <p className="setting-hint" style={{ marginTop: '0.75rem' }}>
+          <p className="setting-hint">
             The game broadcasts on UDP port 5606. Other tools like SimHub or CrewChief can listen at the same time.
+          </p>
+          <h3 className="setting-subhead">Assetto Corsa Competizione</h3>
+          <ol className="steps">
+            <li>Nothing to set up in the game.</li>
+            <li>
+              Run this app on the PC you race on: ACC shares its telemetry through Windows shared memory, which only
+              apps on the same PC can read.
+            </li>
+            <li>If ACC runs as administrator, run this app as administrator too.</li>
+          </ol>
+          <p className="setting-hint">
+            ACC doesn't share ride height, kerbs, wheels leaving the ground or tyre wear, so those parts of the car
+            setup page stay empty for ACC sessions.
           </p>
         </Card>
 
@@ -219,6 +242,18 @@ export function SettingsView() {
             <dd>{connection === 'open' ? 'Connected to the server' : connection === 'connecting' ? 'Connecting…' : 'Disconnected, retrying'}</dd>
             <dt>Source</dt>
             <dd>{status?.detail ?? '–'}</dd>
+            <dt>Game</dt>
+            <dd>
+              {status?.game ? GAME_NAMES[status.game].full : 'None heard yet'}
+              {status?.games &&
+                ` (AMS2 ${PRESENCE[status.games.ams2]}, ACC ${status.accUnavailable ? 'unavailable' : PRESENCE[status.games.acc]})`}
+            </dd>
+            {status?.accUnavailable && (
+              <>
+                <dt>ACC</dt>
+                <dd>{status.accUnavailable}</dd>
+              </>
+            )}
             <dt>Packets per second</dt>
             <dd className="tabular">{status?.packetsPerSecond ?? 0}</dd>
             <dt>Last packet</dt>

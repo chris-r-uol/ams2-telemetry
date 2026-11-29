@@ -1,16 +1,24 @@
 /**
- * Raw telemetry recordings (.ams2rec): start and stop from the dashboard,
- * optionally record every session automatically, list, download and delete.
+ * Raw telemetry recordings: start and stop from the dashboard, optionally record
+ * every session automatically, list, download and delete. AMS2 sessions are saved
+ * as .ams2rec and ACC sessions as .accrec; both use the same container (see
+ * sources/recorder.ts), and a replay reads either.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { RecordingInfo, RecordingStatus, SessionMeta } from '../shared/model/types.ts';
+import type { GameId, RecordingInfo, RecordingStatus, SessionMeta } from '../shared/model/types.ts';
 import { PacketRecorder } from './sources/recorder.ts';
 
-export const RECORDING_FILE = /^[A-Za-z0-9_.-]+\.ams2rec$/;
+export const RECORDING_FILE = /^[A-Za-z0-9_.-]+\.(ams2rec|accrec)$/;
+const EXTENSION: Record<GameId, string> = { ams2: 'ams2rec', acc: 'accrec' };
+
+/** The game a recording holds, from its file name. */
+export const recordingGame = (name: string): GameId => (name.endsWith('.accrec') ? 'acc' : 'ams2');
 const IDLE_STOP_MS = 30_000;
 
 export interface RecordingContext {
+  /** The game being recorded, which picks the file's extension (AMS2's when unknown). */
+  game?: GameId | null;
   track: string | null;
   car: string | null;
   sessionId: string | null;
@@ -81,7 +89,7 @@ const slug = (text: string) =>
     .normalize('NFKD')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
-    .slice(0, 40) || 'ams2';
+    .slice(0, 40) || 'telemetry';
 
 export class RecordingManager {
   readonly dir: string;
@@ -112,8 +120,10 @@ export class RecordingManager {
       const now = Date.now();
       const ctx = this.options.context();
       const stamp = new Date(now).toISOString().slice(0, 19).replace(/[:T]/g, '-');
-      let name = `${stamp}_${slug(ctx.track ?? 'ams2')}.ams2rec`;
-      for (let n = 2; existsSync(join(this.dir, name)); n++) name = `${stamp}_${slug(ctx.track ?? 'ams2')}-${n}.ams2rec`;
+      const game = ctx.game ?? 'ams2';
+      const base = `${stamp}_${slug(ctx.track ?? game)}`;
+      let name = `${base}.${EXTENSION[game]}`;
+      for (let n = 2; existsSync(join(this.dir, name)); n++) name = `${base}-${n}.${EXTENSION[game]}`;
       this.active = {
         recorder: new PacketRecorder(join(this.dir, name)),
         name,
@@ -210,6 +220,7 @@ export class RecordingManager {
     const named = stamp ? Date.UTC(+stamp[1], +stamp[2] - 1, +stamp[3], +stamp[4], +stamp[5], +stamp[6]) : null;
     return {
       name,
+      game: recordingGame(name),
       sizeBytes: stat.size,
       startedAt: a?.startedAt ?? sidecar.startedAt ?? named ?? (stat.birthtimeMs || stat.mtimeMs),
       durationMs: a

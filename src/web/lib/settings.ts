@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { DEFAULT_UNITS, type Units } from '../../shared/format.ts';
+import type { GameId } from '../../shared/model/types.ts';
 
 export type ThemeSetting = 'dark' | 'light' | 'system';
 
@@ -8,8 +9,10 @@ export interface Settings {
   /** Multiplier on all text and UI size, for reading from across the desk. */
   textScale: number;
   units: Units;
-  /** Flip the track map left-right if it appears mirrored for your game install. */
+  /** Flip the track map left-right if it appears mirrored for your game install. For AMS2. */
   mirrorMap: boolean;
+  /** The same for ACC, whose world is laid out differently. */
+  mirrorMapAcc: boolean;
   /** Announce completed laps to screen readers. */
   announceLaps: boolean;
   /** Judge tyre temperatures against where they usually run this session, or against a fixed window. */
@@ -25,6 +28,7 @@ export const DEFAULT_SETTINGS: Settings = {
   textScale: 1,
   units: DEFAULT_UNITS,
   mirrorMap: false,
+  mirrorMapAcc: false,
   announceLaps: true,
   tyreWindowMode: 'auto',
   tyreWindow: [80, 100],
@@ -72,6 +76,11 @@ window.addEventListener('storage', (event) => {
   applyDocumentSettings(current);
   for (const listener of listeners) listener();
 });
+
+/** Whether to flip the track map for one game's sessions. */
+export function mirrorFor(settings: Settings, game: GameId | null | undefined): boolean {
+  return game === 'acc' ? settings.mirrorMapAcc : settings.mirrorMap;
+}
 
 export function useSettings(): Settings {
   return useSyncExternalStore(subscribe, () => current);

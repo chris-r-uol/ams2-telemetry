@@ -121,6 +121,7 @@ describe('replaying a recording from the dashboard', async () => {
 describe('recordings and sessions', () => {
   const recording = (overrides: Partial<RecordingInfo>): RecordingInfo => ({
     name: 'r.ams2rec',
+    game: 'ams2',
     sizeBytes: 1,
     startedAt: 1_000_000,
     durationMs: 600_000,

@@ -6,7 +6,7 @@
  * byte offsets live in exactly one place.
  */
 
-export type NumKind = 'u8' | 'i8' | 'u16' | 'i16' | 'u32' | 'f32';
+export type NumKind = 'u8' | 'i8' | 'u16' | 'i16' | 'u32' | 'i32' | 'f32';
 
 export interface NumField {
   name: string;
@@ -26,12 +26,14 @@ export interface StrField {
   length: number;
   count?: number;
   optional?: boolean;
+  /** UTF-16LE (Windows `wchar_t`) rather than UTF-8. */
+  wide?: boolean;
 }
 
 export type Field = NumField | StrField;
 export type Layout = readonly Field[];
 
-const NUM_SIZE: Record<NumKind, number> = { u8: 1, i8: 1, u16: 2, i16: 2, u32: 4, f32: 4 };
+const NUM_SIZE: Record<NumKind, number> = { u8: 1, i8: 1, u16: 2, i16: 2, u32: 4, i32: 4, f32: 4 };
 
 export const num = (name: string, kind: NumKind, offset: number, count?: number): NumField => ({
   name,
@@ -46,6 +48,16 @@ export const str = (name: string, offset: number, length: number, count?: number
   offset,
   length,
   count,
+});
+
+/** A `wchar_t[chars]` string, as Windows games write into shared memory. */
+export const wstr = (name: string, offset: number, chars: number, count?: number): StrField => ({
+  name,
+  kind: 'str',
+  offset,
+  length: chars * 2,
+  count,
+  wide: true,
 });
 
 export const optional = <F extends Field>(field: F): F => ({ ...field, optional: true });
@@ -77,6 +89,8 @@ function readNum(view: DataView, kind: NumKind, offset: number): number {
       return view.getInt16(offset, true);
     case 'u32':
       return view.getUint32(offset, true);
+    case 'i32':
+      return view.getInt32(offset, true);
     case 'f32':
       return view.getFloat32(offset, true);
   }
@@ -88,6 +102,7 @@ const INT_RANGE: Record<Exclude<NumKind, 'f32'>, [number, number]> = {
   u16: [0, 0xffff],
   i16: [-0x8000, 0x7fff],
   u32: [0, 0xffffffff],
+  i32: [-0x80000000, 0x7fffffff],
 };
 
 function writeNum(view: DataView, kind: NumKind, offset: number, value: number): void {
@@ -113,21 +128,36 @@ function writeNum(view: DataView, kind: NumKind, offset: number, value: number):
     case 'u32':
       view.setUint32(offset, v, true);
       break;
+    case 'i32':
+      view.setInt32(offset, v, true);
+      break;
   }
 }
 
 const utf8Decoder = new TextDecoder('utf-8');
 const utf8Encoder = new TextEncoder();
+const utf16Decoder = new TextDecoder('utf-16le');
 
-function readStr(view: DataView, offset: number, length: number): string {
+function readStr(view: DataView, offset: number, length: number, wide = false): string {
+  if (wide) {
+    let chars = 0;
+    while (chars < length / 2 && view.getUint16(offset + chars * 2, true) !== 0) chars++;
+    return utf16Decoder.decode(new Uint8Array(view.buffer, view.byteOffset + offset, chars * 2)).trim();
+  }
   const bytes = new Uint8Array(view.buffer, view.byteOffset + offset, length);
   const nul = bytes.indexOf(0);
   return utf8Decoder.decode(bytes.subarray(0, nul === -1 ? length : nul)).trim();
 }
 
-function writeStr(view: DataView, offset: number, length: number, value: string): void {
+function writeStr(view: DataView, offset: number, length: number, value: string, wide = false): void {
   const target = new Uint8Array(view.buffer, view.byteOffset + offset, length);
   target.fill(0);
+  if (wide) {
+    // Leave room for the terminating NUL.
+    const chars = Math.min(value.length, length / 2 - 1);
+    for (let i = 0; i < chars; i++) view.setUint16(offset + i * 2, value.charCodeAt(i), true);
+    return;
+  }
   // Leave room for the terminating NUL.
   target.set(utf8Encoder.encode(value).subarray(0, length - 1));
 }
@@ -145,10 +175,10 @@ export function readStruct<T>(view: DataView, layout: Layout, base = 0): T {
     }
     if (field.kind === 'str') {
       if (field.count === undefined) {
-        out[field.name] = readStr(view, start, field.length);
+        out[field.name] = readStr(view, start, field.length, field.wide);
       } else {
         out[field.name] = Array.from({ length: field.count }, (_, i) =>
-          readStr(view, start + i * field.length, field.length),
+          readStr(view, start + i * field.length, field.length, field.wide),
         );
       }
     } else if (field.count === undefined) {
@@ -174,11 +204,11 @@ export function writeStruct(view: DataView, layout: Layout, value: object, base 
     const raw = source[field.name];
     if (field.kind === 'str') {
       if (field.count === undefined) {
-        writeStr(view, start, field.length, typeof raw === 'string' ? raw : '');
+        writeStr(view, start, field.length, typeof raw === 'string' ? raw : '', field.wide);
       } else {
         const list = Array.isArray(raw) ? raw : [];
         for (let i = 0; i < field.count; i++) {
-          writeStr(view, start + i * field.length, field.length, typeof list[i] === 'string' ? list[i] : '');
+          writeStr(view, start + i * field.length, field.length, typeof list[i] === 'string' ? list[i] : '', field.wide);
         }
       }
     } else if (field.count === undefined) {

@@ -8,9 +8,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   formatLapTime,
   formatSectorTime,
+  GAME_NAMES,
   pressureIn,
   pressureLabel,
   SESSION_LABELS,
+  sessionGame,
   speedIn,
   speedLabel,
   temperatureIn,
@@ -24,6 +26,7 @@ import { PresetBoard } from '../components/PresetBoard.tsx';
 import { RecordButton } from '../components/RecordButton.tsx';
 import { TraceStack, type TracePanel } from '../components/TraceStack.tsx';
 import { LiveTrackMap, useCostlyCorners, useLiveReference } from '../cards/TrackMapCard.tsx';
+import { GameSetup } from '../components/GameStatus.tsx';
 import { Card, DeltaValue, EmptyState } from '../components/ui.tsx';
 import type { LiveReferenceDto } from '../lib/api.ts';
 import { getLive, getTrail, subscribeLive, useLive } from '../lib/live.ts';
@@ -76,30 +79,40 @@ export function LiveView() {
 }
 
 function WaitingForGame({ receiving, source }: { receiving: boolean; source: string | null }) {
-  if (receiving) {
+  const game = useLive((s) => s.frame?.game ?? null);
+  const gameState = useLive((s) => s.frame?.gameState ?? null);
+  const trackKnown = useLive((s) => s.frame?.track != null);
+  if (receiving && game === 'acc' && gameState === 'playing' && !trackKnown) {
     return (
-      <EmptyState title="Connected. Get out on track">
-        <p>Telemetry is arriving. A session starts as soon as you're driving.</p>
+      <EmptyState title="Measuring the track">
+        <p>
+          ACC doesn't share how long its circuits are, and this one is new to the app, so it's measuring it as you
+          drive. Recording starts in a few hundred metres.
+        </p>
+      </EmptyState>
+    );
+  }
+  if (receiving) {
+    const name = game ? GAME_NAMES[game].full : 'the game';
+    return (
+      <EmptyState title={`Connected to ${name}. Get out on track`}>
+        <p>
+          {gameState === 'frontEnd'
+            ? 'The game is in its menus. A session starts as soon as you load one and drive.'
+            : gameState === 'paused'
+              ? 'The game is paused. A session starts as soon as you drive.'
+              : "Telemetry is arriving. A session starts as soon as you're driving."}
+        </p>
+        {source === 'udp' && <GameSetup />}
       </EmptyState>
     );
   }
   return (
-    <EmptyState title="Waiting for Automobilista 2">
+    <EmptyState title={source === 'udp' ? 'Waiting for Automobilista 2 or Assetto Corsa Competizione' : 'Waiting for data'}>
       {source === 'udp' ? (
         <>
-          <p>Turn on UDP telemetry in the game, then head out on track:</p>
-          <ol className="steps">
-            <li>
-              In AMS2 open <strong>Options → System</strong>.
-            </li>
-            <li>
-              Set <strong>UDP Frequency</strong> to <strong>1</strong> (fastest).
-            </li>
-            <li>
-              Set <strong>UDP Protocol Version</strong> to <strong>Project CARS 2</strong>.
-            </li>
-            <li>Drive. This page updates automatically.</li>
-          </ol>
+          <p>Start either game and head out on track. The dashboard follows whichever one you drive.</p>
+          <GameSetup />
           <p className="muted">
             No game handy? Restart with <code>npm run demo</code> to watch a simulated driver.
           </p>
@@ -127,7 +140,12 @@ function SessionStrip({ session }: { session: SessionMeta | null }) {
       <div className="live-strip-title">
         <h1>{session?.track.location ?? 'Live session'}</h1>
         <p className="secondary">
-          {[session?.track.variation, session?.car, session ? SESSION_LABELS[session.sessionType] : null]
+          {[
+            session ? GAME_NAMES[sessionGame(session)].short : null,
+            session?.track.variation,
+            session?.car,
+            session ? SESSION_LABELS[session.sessionType] : null,
+          ]
             .filter(Boolean)
             .join(' · ')}
           {session && (!session.car || session.carSource === 'remembered') && (
@@ -247,8 +265,8 @@ function Tyres({ frame, settings }: { frame: LiveFrame; settings: Settings }) {
             </div>
             <div className="tyre-meta tabular">
               {pressure > 0 ? `${pressure.toFixed(units.pressure === 'kpa' ? 0 : units.pressure === 'bar' ? 2 : 1)} ${pressureLabel(units.pressure)}` : '–'}
-              {' · '}
-              {Math.round(frame.tyres.wear[i] * 100)}% worn
+              {/* ACC doesn't share tyre wear. */}
+              {frame.game !== 'acc' && ` · ${Math.round(frame.tyres.wear[i] * 100)}% worn`}
             </div>
             {state === 'cold' && <span className="badge badge-accent">Cold</span>}
             {state === 'hot' && (

@@ -1,7 +1,7 @@
 import type { Wheel } from './analysis/chassis.ts';
 import type { CoachTip, TipKind } from './analysis/coach.ts';
 import { SLIP, type SlipPhase, type SlipSummary } from './analysis/slip.ts';
-import type { LiveEvent } from './model/types.ts';
+import type { GameId, LiveEvent } from './model/types.ts';
 import type { SessionState } from './protocol/constants.ts';
 
 export type SpeedUnit = 'kmh' | 'mph';
@@ -60,6 +60,14 @@ export function describeDelta(seconds: number | null | undefined): string {
   if (Math.abs(seconds) < 0.0005) return 'level with reference';
   return `${Math.abs(seconds).toFixed(2)} seconds ${seconds > 0 ? 'slower' : 'faster'}`;
 }
+
+export const GAME_NAMES: Record<GameId, { short: string; full: string }> = {
+  ams2: { short: 'AMS2', full: 'Automobilista 2' },
+  acc: { short: 'ACC', full: 'Assetto Corsa Competizione' },
+};
+
+/** The game a saved session was driven in: sessions from before ACC support are AMS2. */
+export const sessionGame = (session: { game?: GameId }): GameId => session.game ?? 'ams2';
 
 export const SESSION_LABELS: Record<SessionState, string> = {
   invalid: 'No session',

@@ -2,3 +2,4 @@
 *.bat text eol=crlf
 *.png binary
 *.ams2rec binary
+*.accrec binary

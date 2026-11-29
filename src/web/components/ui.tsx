@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { formatDelta } from '../../shared/format.ts';
+import { formatDelta, GAME_NAMES } from '../../shared/format.ts';
 import { useLive } from '../lib/live.ts';
 
 /** A signed time difference that never relies on colour: sign, icon and (optionally visible) words. */
@@ -37,6 +37,7 @@ export function ConnectionBadge() {
   const gameState = useLive((s) => s.frame?.gameState ?? null);
   const source = useLive((s) => s.status?.source ?? null);
   const paused = useLive((s) => s.status?.paused ?? false);
+  const game = useLive((s) => s.frame?.game ?? null);
 
   if (connection !== 'open') {
     return (
@@ -58,20 +59,23 @@ export function ConnectionBadge() {
     return (
       <span className="badge badge-warning" role="status">
         <span aria-hidden="true">{'◌'}</span>
-        {source === 'udp' ? 'Waiting for Automobilista 2' : 'Waiting for data'}
+        {source === 'udp' ? 'Waiting for AMS2 or ACC' : 'Waiting for data'}
       </span>
     );
   }
+  const which = game ? GAME_NAMES[game].short : null;
   const label =
     gameState === 'paused'
-      ? 'Paused'
+      ? `Paused${which ? ` · ${which}` : ''}`
       : gameState === 'replay' || gameState === 'frontEndReplay'
         ? 'Watching a replay (not recording)'
-        : source === 'demo'
-          ? 'Live · demo driver'
-          : source === 'replay'
-            ? 'Live · replaying a recording'
-            : 'Live';
+        : gameState === 'frontEnd' && which
+          ? `${which} · in the menus`
+          : source === 'demo'
+            ? `Live · demo driver${which === 'ACC' ? ' as ACC' : ''}`
+            : source === 'replay'
+              ? `Live · replaying ${which ?? 'a recording'}`
+              : `Live${which ? ` · ${which}` : ''}`;
   return (
     <span className="badge badge-good" role="status">
       <span aria-hidden="true">{'●'}</span>

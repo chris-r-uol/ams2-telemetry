@@ -12,7 +12,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import type { LapSummary, LapTrace, SessionMeta, StoredLap, TrackInfo, TraceChannel } from '../shared/model/types.ts';
+import { sessionGame } from '../shared/format.ts';
+import type { GameId, LapSummary, LapTrace, SessionMeta, StoredLap, TrackInfo, TraceChannel } from '../shared/model/types.ts';
 
 const ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 
@@ -215,10 +216,17 @@ export class SessionStore {
   }
 
   /** Fastest valid flying lap stored for this track layout and car. */
-  bestLap(track: TrackInfo, car: string, excludeSessionId?: string): { session: SessionMeta; summary: LapSummary } | null {
+  /** Your best valid flying lap on this track in this car, from any session. Each game's tracks are its own. */
+  bestLap(
+    track: TrackInfo,
+    car: string,
+    excludeSessionId?: string,
+    game?: GameId,
+  ): { session: SessionMeta; summary: LapSummary } | null {
     let best: { session: SessionMeta; summary: LapSummary } | null = null;
     for (const session of this.sessions.values()) {
       if (session.id === excludeSessionId || this.scratch?.hidden.has(session.id)) continue;
+      if (game && sessionGame(session) !== game) continue;
       if (session.track.location !== track.location || session.track.variation !== track.variation) continue;
       if (car && session.car !== car) continue;
       for (const summary of session.laps) {

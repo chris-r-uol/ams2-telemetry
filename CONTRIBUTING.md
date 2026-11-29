@@ -1,7 +1,7 @@
 # Contributing
 
-Thanks for helping. Bug reports, recordings from real AMS2 sessions, and pull
-requests are all welcome.
+Thanks for helping. Bug reports, recordings from real AMS2 and ACC sessions, and
+pull requests are all welcome.
 
 ## Development setup
 
@@ -10,7 +10,7 @@ Any OS works: macOS, Windows or Linux. You don't need the game to develop.
 ```bash
 npm install
 npm run dev        # demo driver + hot-reloading dashboard at http://localhost:8606
-npm run dev:udp    # same, but listening for the real game
+npm run dev:udp    # same, but listening for the real games (AMS2 and ACC)
 ```
 
 Node.js 22.18 or newer is required. The server runs TypeScript directly through
@@ -18,10 +18,11 @@ Node's built-in type stripping, so there's no server build step.
 
 | Script | What it does |
 |---|---|
-| `npm start` | build the dashboard, listen for AMS2 on UDP 5606 |
+| `npm start` | build the dashboard, listen for AMS2 on UDP 5606 and ACC through shared memory (Windows) |
 | `npm run demo` | build the dashboard, run the simulated driver |
-| `npm run replay -- file.ams2rec` | replay a recording |
-| `npm run demo:send-udp` | send simulated packets over real UDP (tests the listener) |
+| `npm run demo:acc` | the same, sent as ACC telemetry |
+| `npm run replay -- file.ams2rec` | replay a recording (`.ams2rec` or `.accrec`) |
+| `npm run demo:send-udp` | send simulated packets over real UDP (tests the listener; `-- --game acc` sends ACC frames) |
 | `npm test` | unit and end-to-end pipeline tests |
 | `npm run typecheck` | TypeScript |
 | `npm run check` | typecheck, test and build: run this before a pull request |
@@ -32,18 +33,19 @@ Node's built-in type stripping, so there's no server build step.
 ```
 src/
   shared/            used by both the server and the browser
-    protocol/        UDP packet layouts, decoder and encoder
+    protocol/        AMS2 UDP packet layouts, decoder and encoder
+    acc/             ACC shared-memory page layouts, frames, car and track names
     analysis/        resampling, delta, corners, coaching, session insights
     model/           types for laps, sessions and live frames
     format.ts        units and all user-facing coaching wording
   server/
-    telemetry/       packet hub and lap builder
-    sources/         UDP listener, recorder, replay
-    demo/            simulated track and driver
+    telemetry/       hub (picks the active game), one feed per game, lap builder
+    sources/         UDP listener, ACC shared-memory bridge, recorder, replay
+    demo/            simulated track and driver, and its conversion to ACC frames
     session-manager.ts, storage.ts, http.ts, live-socket.ts, index.ts
   web/               React dashboard (views, components, styles)
 tests/               Vitest
-docs/                protocol notes, coaching method, images
+docs/                protocol notes (AMS2 and ACC), coaching method, images
 ```
 
 ## Reporting a telemetry bug

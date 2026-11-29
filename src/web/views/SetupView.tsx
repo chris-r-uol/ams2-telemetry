@@ -20,8 +20,8 @@ import type { GearingAnalysis } from '../../shared/analysis/gearing.ts';
 import type { CornerGripSummary, GripEnvelope } from '../../shared/analysis/grip.ts';
 import { summariseStints } from '../../shared/analysis/stints.ts';
 import type { TrackUseAnalysis, TrackUseZone } from '../../shared/analysis/track-use.ts';
-import { formatLapTime, signedPercent, speedIn, speedLabel, type Units } from '../../shared/format.ts';
-import type { SessionMeta } from '../../shared/model/types.ts';
+import { formatLapTime, sessionGame, signedPercent, speedIn, speedLabel, type Units } from '../../shared/format.ts';
+import type { GameId, SessionMeta } from '../../shared/model/types.ts';
 import { DamperHistogramChart } from '../components/DamperHistogram.tsx';
 import { bestLap, formatSessionDate, sessionTitle } from '../components/laps.tsx';
 import { lapRange, stintName, stintTitle } from '../components/Stints.tsx';
@@ -288,6 +288,7 @@ export function SetupView({ route }: { route: SetupRoute }) {
           trackUse={trackUse.data}
           units={units}
           comparison={comparison}
+          game={sessionGame(session)}
         />
       )}
     </div>
@@ -319,6 +320,7 @@ function SetupBody({
   trackUse,
   units,
   comparison,
+  game,
 }: {
   analysis: ChassisAnalysis;
   corners: Corner[];
@@ -329,6 +331,7 @@ function SetupBody({
   trackUse: TrackUseAnalysis | null;
   units: Units;
   comparison: SetupComparison | null;
+  game: GameId;
 }) {
   if (analysis.lapsAnalysed === 0) {
     return (
@@ -358,7 +361,7 @@ function SetupBody({
       <BalanceCard analysis={analysis} corners={corners} series={series} units={units} />
       <HandlingCard analysis={analysis} units={units} />
       <GripCard grip={grip} gripLap={gripLap} units={units} />
-      <TrackUseCard trackUse={trackUse} />
+      <TrackUseCard trackUse={trackUse} game={game} />
       <GearingCard gearing={gearing} units={units} />
       <SuspensionCard analysis={analysis} corners={corners} series={series} />
       <DampersCard analysis={analysis} />
@@ -1073,8 +1076,17 @@ function TrackUseCell({ zone, laps }: { zone: TrackUseZone | null; laps: number 
   );
 }
 
-function TrackUseCard({ trackUse }: { trackUse: TrackUseAnalysis | null }) {
+function TrackUseCard({ trackUse, game }: { trackUse: TrackUseAnalysis | null; game: GameId }) {
   if (!trackUse) return null;
+  if (game === 'acc') {
+    return (
+      <Card title="Track use" description="How close to the edges each corner is driven: out wide to turn in, tight at the apex, out wide on the exit">
+        <p className="muted">
+          Not available for ACC: it doesn't share which wheels touch the kerbs, which is how the edges of the track are found.
+        </p>
+      </Card>
+    );
+  }
   return (
     <Card title="Track use" description="How close to the edges each corner is driven: out wide to turn in, tight at the apex, out wide on the exit">
       {trackUse.lapsAnalysed === 0 || trackUse.corners.length === 0 ? (

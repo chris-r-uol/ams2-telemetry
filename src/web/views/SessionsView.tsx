@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { formatLapTime, SESSION_LABELS } from '../../shared/format.ts';
+import { formatLapTime, GAME_NAMES, SESSION_LABELS, sessionGame } from '../../shared/format.ts';
 import type { SessionMeta } from '../../shared/model/types.ts';
 import { bestLap, formatSessionDate, isCoachable, sessionTitle } from '../components/laps.tsx';
 import { Card, EmptyState } from '../components/ui.tsx';
@@ -100,6 +100,7 @@ export function SessionsView() {
               <tr>
                 <th scope="col">Track</th>
                 <th scope="col">Date</th>
+                <th scope="col">Game</th>
                 <th scope="col">Car</th>
                 <th scope="col">Session</th>
                 <th scope="col" className="num">Laps</th>
@@ -120,6 +121,9 @@ export function SessionsView() {
                       {session.id === liveId && <span className="badge badge-good">Live</span>}
                     </th>
                     <td>{formatSessionDate(session.startedAt)}</td>
+                    <td>
+                      <abbr title={GAME_NAMES[sessionGame(session)].full}>{GAME_NAMES[sessionGame(session)].short}</abbr>
+                    </td>
                     <td>{session.car || '–'}</td>
                     <td>{SESSION_LABELS[session.sessionType]}</td>
                     <td className="num">

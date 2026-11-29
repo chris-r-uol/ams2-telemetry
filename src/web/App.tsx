@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { describeDelta, describeTip, formatLapTime } from '../shared/format.ts';
 import { PlaybackSpeed } from './components/PlaybackSpeed.tsx';
+import { GameSwitchNotice } from './components/GameStatus.tsx';
 import { ConnectionBadge } from './components/ui.tsx';
 import { getLive, useLive } from './lib/live.ts';
 import { href, useRoute, type Route } from './lib/router.ts';
@@ -130,6 +131,7 @@ export function App() {
           <ConnectionBadge />
         </div>
       </header>
+      <GameSwitchNotice />
       <main ref={mainRef} tabIndex={-1} className="app-main" aria-label={TITLES[section]}>
         <View route={route} />
       </main>

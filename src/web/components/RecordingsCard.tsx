@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import type { RecordingInfo } from '../../shared/model/types.ts';
 import { api, sendJson } from '../lib/api.ts';
+import { GAME_NAMES } from '../../shared/format.ts';
 import { useLive } from '../lib/live.ts';
 import { useRecordings, useStartReplay } from '../lib/replay.ts';
 import { formatSessionDate } from './laps.tsx';
@@ -82,7 +83,9 @@ export function RecordingsCard() {
             </thead>
             <tbody>
               {data.recordings.map((recording) => {
-                const title = [recording.track, recording.car].filter(Boolean).join(' · ') || 'Unknown track';
+                const title =
+                  [GAME_NAMES[recording.game ?? 'ams2'].short, recording.track, recording.car].filter(Boolean).join(' · ') ||
+                  'Unknown track';
                 return (
                   <tr key={recording.name}>
                     <th scope="row">

@@ -2,7 +2,7 @@
 
 # AMS2 Coach
 
-**Live telemetry and a driving coach for Automobilista 2, in your browser.**
+**Live telemetry and a driving coach for Automobilista 2 and Assetto Corsa Competizione, in your browser.**
 
 Put it on your second monitor while you drive. It shows your live delta, where the last lap
 lost time, and exactly what to try on the next one.
@@ -22,6 +22,9 @@ lost time, and exactly what to try on the next one.
 
 ## What it does
 
+- **Automobilista 2 and Assetto Corsa Competizione, automatically.** It listens for both games
+  at once and follows whichever one you're driving, with a new session for each. Quit one,
+  start the other, and the dashboard moves over by itself. [How ACC is read](docs/acc.md).
 - **Live dashboard for a second monitor.** A grid of cards you arrange into presets: live delta,
   the corner you just drove and the one coming up, balance, grip used, line and steering, brake
   and throttle technique, the track map and more. Below the grid: lap times, gear, speed,
@@ -65,7 +68,10 @@ On the Windows PC you race on:
 4. In Automobilista 2 go to **Options → System** and set:
    - **UDP Frequency**: `1`
    - **UDP Protocol Version**: `Project CARS 2`
-5. Drag the dashboard to your second monitor and head out on track.
+
+   Assetto Corsa Competizione needs nothing: it shares its telemetry with programs on the same
+   PC. (If you run ACC as administrator, run the dashboard as administrator too.)
+5. Drag the dashboard to your second monitor and head out on track in either game.
 
 Prefer a terminal? `npm install` then `npm start`.
 
@@ -75,6 +81,8 @@ Prefer a terminal? `npm install` then `npm start`.
 npm install
 npm run demo
 ```
+
+`npm run demo:acc` runs the same driver as ACC telemetry.
 
 A simulated driver laps *Coachwood Park* with some very human habits (early braking, a lazy
 throttle, a trip over the grass), and goes back to the garage every eight laps for a different
@@ -166,9 +174,10 @@ the network address it prints.
 ```mermaid
 flowchart LR
   AMS2["Automobilista 2<br/>UDP broadcast · port 5606"] -->|packets ~60/s| DEC
+  ACC["Assetto Corsa Competizione<br/>Windows shared memory"] -->|PowerShell bridge<br/>frames ~60/s| DEC
 
   subgraph Server["Node.js server (runs on the gaming PC)"]
-    DEC["Packet decoder"] --> LAPS["Lap builder<br/>laps, sectors, validity"]
+    DEC["Decoders<br/>follow the game being driven"] --> LAPS["Lap builder<br/>laps, sectors, validity"]
     LAPS --> ANALYSIS["Analysis<br/>distance alignment · corners · tips"]
     LAPS --> STORE[("Sessions on disk<br/>data/sessions")]
     ANALYSIS --> API["REST API + WebSocket"]
@@ -177,10 +186,12 @@ flowchart LR
 
   API -->|live frames 20/s| UI["Browser dashboard<br/>React + uPlot"]
   DEMO["Demo simulator"] -.->|same packets| DEC
-  REC[".ams2rec recording"] -.->|replay| DEC
+  REC[".ams2rec / .accrec recording"] -.->|replay| DEC
 ```
 
-1. **Decode.** AMS2 broadcasts the Project CARS 2 UDP protocol. Every packet layout is declared
+1. **Decode.** ACC's shared-memory pages are read by a small PowerShell bridge and converted
+   to the same samples as AMS2, with ACC's units, axes and lap timing made to match
+   ([ACC notes](docs/acc.md)). AMS2 broadcasts the Project CARS 2 UDP protocol. Every packet layout is declared
    once and used both to decode the game's packets and to encode the simulator's
    ([protocol notes](docs/protocol.md)).
 2. **Build laps.** Telemetry and timing packets are merged into ticks and cut into laps using
@@ -197,7 +208,7 @@ flowchart LR
 |---|---|
 | **Browser dashboard** | Runs on any screen: second monitor, tablet or laptop. Nothing to install per device. |
 | **Node.js server, TypeScript end to end** | One language for the protocol, analysis and UI. Node runs the TypeScript directly (no server build step), and the analysis code is shared with the browser. |
-| **UDP, not shared memory** | Works across operating systems and machines, needs no native Windows modules, and recordings replay identically on a Mac. |
+| **UDP for AMS2, shared memory only for ACC** | UDP works across operating systems and machines. ACC only shares inputs and physics through shared memory, so it's read by a PowerShell script rather than a native module: `npm install` stays plain, and ACC recordings still replay identically on a Mac. |
 | **uPlot** | Draws tens of thousands of points per chart quickly, which live telemetry needs. |
 | **Files on disk** | Sessions are plain JSON and gzip in `data/`. No database to install. |
 
@@ -215,7 +226,8 @@ again: they're thrown away when you stop.
 
 <img src="docs/images/recordings.png" alt="Raw telemetry recordings card with a Record telemetry button, a checkbox to record every session automatically, and a table listing three Monza recordings with their start times and file sizes, each with Replay, Download and Delete buttons." width="100%">
 
-A recording holds every packet exactly as the game sent it, so it replays identically anywhere,
+A recording holds every packet exactly as the game sent it (`.ams2rec` for AMS2, `.accrec` for
+ACC), so it replays identically anywhere,
 including on a Mac with no game installed. To add a recording from another computer to your
 saved sessions, replay it from the command line instead:
 
@@ -233,10 +245,12 @@ data**, which gives the processed laps as JSON.
 
 | Option | Default | |
 |---|---|---|
-| `--source udp\|demo\|replay` | `udp` | where telemetry comes from |
+| `--source game\|demo\|replay` | `game` | where telemetry comes from: `game` listens for AMS2 and ACC at once (`udp` still works) |
 | `--port` | `8606` | dashboard port |
 | `--host` | `127.0.0.1` | use `0.0.0.0` to allow other devices on your network |
 | `--udp-port` | `5606` | port AMS2 sends to |
+| `--no-acc` | off | don't listen for ACC |
+| `--game ams2\|acc` | `ams2` | demo: send the simulated driver as this game's telemetry |
 | `--record` | off | start recording raw packets straight away |
 | `--recordings <dir>` | `./recordings` | where recordings are saved |
 | `--file`, `--speed`, `--loop` | | replay controls |
@@ -270,7 +284,8 @@ something looks off, please open an issue with a recording.
 - [ ] Tyre temperature across the tread (inside, middle, outside) for camber and pressure
 - [x] Friction-circle (g-g) chart
 - [ ] Import and export laps to compare with friends
-- [ ] Optional shared-memory source on Windows for extra channels
+- [x] Assetto Corsa Competizione, through its shared memory on Windows
+- [ ] Optional AMS2 shared-memory source on Windows for extra channels
 - [ ] Packaged Windows app (no Node.js install)
 
 ## Contributing
@@ -281,11 +296,12 @@ setup (any OS, no game needed), the project layout and the accessibility checkli
 ## Credits
 
 - Packet definitions: `SMS_UDP_Definitions.hpp` by Slightly Mad Studios.
+- ACC page layouts: Kunos Simulazioni's *ACC Shared Memory Documentation*.
 - Bit-field decoding cross-checked against [CrewChief V4](https://github.com/mrbelowski/CrewChiefV4).
 - Charts by [uPlot](https://github.com/leeoniya/uPlot).
 
-Not affiliated with or endorsed by Reiza Studios. Automobilista 2 is a trademark of its
-respective owner.
+Not affiliated with or endorsed by Reiza Studios or Kunos Simulazioni. Automobilista 2 and
+Assetto Corsa Competizione are trademarks of their respective owners.
 
 ## License
 

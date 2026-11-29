@@ -3090,3 +3090,78 @@ code {
   font-weight: 600;
 }
 
+
+/* Which game: setup for both games on the waiting screen, and a notice when the dashboard switches. */
+.empty-state:has(.game-setup) {
+  max-width: 54rem;
+}
+
+.game-setup {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--gap);
+  margin: 0.25rem 0;
+}
+
+.game-setup-game {
+  padding: 1rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  display: grid;
+  gap: 0.6rem;
+  align-content: start;
+}
+
+.game-setup-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.game-setup-head h3 {
+  font-size: 1rem;
+  color: var(--ink);
+}
+
+.game-switch-region:empty {
+  display: none;
+}
+
+.game-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.6rem 1rem;
+  background: var(--lap-wash);
+  border-bottom: 1px solid var(--border);
+  color: var(--ink);
+  font-size: 0.9375rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .game-switch {
+    animation: game-switch-in 0.25s ease-out;
+  }
+}
+
+@keyframes game-switch-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+}
+
+.setting-subhead {
+  font-size: 0.9375rem;
+  color: var(--ink);
+  margin: 0.75rem 0 0.4rem;
+}
+
+.setting-subhead:first-of-type {
+  margin-top: 0;
+}

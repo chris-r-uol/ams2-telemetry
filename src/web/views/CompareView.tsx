@@ -1,6 +1,6 @@
 import { useCallback, useId, useMemo, useState, type ReactNode } from 'react';
 import type { Corner } from '../../shared/analysis/corners.ts';
-import { describeTip, formatDelta, formatLapTime, speedIn, speedLabel } from '../../shared/format.ts';
+import { describeTip, formatDelta, formatLapTime, sessionGame, speedIn, speedLabel } from '../../shared/format.ts';
 import type { LapSummary, SessionMeta } from '../../shared/model/types.ts';
 import { bestLap, formatSessionDate, LapStatus, sessionTitle } from '../components/laps.tsx';
 import { TraceStack, type TracePanel } from '../components/TraceStack.tsx';
@@ -8,7 +8,7 @@ import { TrackMap, type MapSegment } from '../components/TrackMap.tsx';
 import { Card, DeltaValue, EmptyState, Stat } from '../components/ui.tsx';
 import { api, useApi, type CompareDto } from '../lib/api.ts';
 import { navigate, type Route } from '../lib/router.ts';
-import { useSettings } from '../lib/settings.ts';
+import { mirrorFor, useSettings } from '../lib/settings.ts';
 
 type CompareRoute = Extract<Route, { name: 'compare' }>;
 
@@ -62,7 +62,8 @@ function distanceDifference(a: number | null, b: number | null, positive: string
 
 export function CompareView({ route }: { route: CompareRoute }) {
   const sessions = useApi<SessionMeta[]>(api.sessions());
-  const { units, mirrorMap } = useSettings();
+  const settings = useSettings();
+  const { units } = settings;
   const [hover, setHover] = useState<number | null>(null);
   const onHover = useCallback((distance: number | null) => setHover(distance), []);
 
@@ -125,8 +126,12 @@ export function CompareView({ route }: { route: CompareRoute }) {
 
   const go = (patch: Partial<CompareRoute>) =>
     navigate({ name: 'compare', session: session.id, lap, refSession: refSession?.id ?? null, refLap, ...patch });
+  // The same circuit in another game is a different model of it: only laps from the same game line up.
   const sameTrack = list.filter(
-    (s) => s.track.location === session.track.location && s.track.variation === session.track.variation,
+    (s) =>
+      s.track.location === session.track.location &&
+      s.track.variation === session.track.variation &&
+      sessionGame(s) === sessionGame(session),
   );
   const data = compare.data;
   const lapSummary: LapSummary | null = data?.lap.summary ?? null;
@@ -240,7 +245,7 @@ export function CompareView({ route }: { route: CompareRoute }) {
                   corners={data.corners}
                   segments={view.segments}
                   markerDistance={hover}
-                  mirror={mirrorMap}
+                  mirror={mirrorFor(settings, sessionGame(session))}
                   title={`Track map. ${view.segments.filter((s) => s.timeDelta >= 0.02).length} corners lost time and ${view.segments.filter((s) => s.timeDelta <= -0.02).length} gained time.`}
                 />
                 <p className="map-legend">

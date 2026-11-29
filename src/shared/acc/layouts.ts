@@ -1,0 +1,225 @@
+/**
+ * Assetto Corsa Competizione shared memory: the three pages ACC writes while it
+ * runs, as declared in Kunos' SharedFileOut.h (`#pragma pack(4)`, `wchar_t` is
+ * two bytes of UTF-16LE on Windows).
+ *
+ *   Local\acpmf_physics   SPageFilePhysics   inputs, motion, tyres, suspension (every physics step)
+ *   Local\acpmf_graphics  SPageFileGraphic   lap timing, position, flags, session (every frame)
+ *   Local\acpmf_static    SPageFileStatic    car, track, player, limits (once per session)
+ *
+ * Only the fields the app reads, plus the ones that pin down each page's size,
+ * are declared: many others are left over from Assetto Corsa and ACC leaves them
+ * at zero ("not used" in Kunos' documentation). Offsets are absolute from the
+ * start of each page. See docs/acc.md.
+ */
+import { num, wstr, type Layout } from '../protocol/struct.ts';
+
+export const ACC_MAPPINGS = {
+  physics: 'Local\\acpmf_physics',
+  graphics: 'Local\\acpmf_graphics',
+  static: 'Local\\acpmf_static',
+} as const;
+
+export const PHYSICS_LAYOUT: Layout = [
+  num('packetId', 'i32', 0),
+  num('gas', 'f32', 4),
+  num('brake', 'f32', 8),
+  num('fuel', 'f32', 12),
+  /** 0 = reverse, 1 = neutral, 2 = first gear. */
+  num('gear', 'i32', 16),
+  num('rpms', 'i32', 20),
+  num('steerAngle', 'f32', 24),
+  num('speedKmh', 'f32', 28),
+  num('velocity', 'f32', 32, 3),
+  num('accG', 'f32', 44, 3),
+  num('wheelSlip', 'f32', 56, 4),
+  num('wheelsPressure', 'f32', 88, 4),
+  num('wheelAngularSpeed', 'f32', 104, 4),
+  num('tyreCoreTemperature', 'f32', 152, 4),
+  num('suspensionTravel', 'f32', 184, 4),
+  num('tc', 'f32', 204),
+  num('heading', 'f32', 208),
+  num('pitch', 'f32', 212),
+  num('roll', 'f32', 216),
+  num('carDamage', 'f32', 224, 5),
+  num('numberOfTyresOut', 'i32', 244),
+  num('pitLimiterOn', 'i32', 248),
+  num('abs', 'f32', 252),
+  num('autoShifterOn', 'i32', 264),
+  num('turboBoost', 'f32', 276),
+  num('airTemp', 'f32', 288),
+  num('roadTemp', 'f32', 292),
+  num('localAngularVel', 'f32', 296, 3),
+  num('finalFF', 'f32', 308),
+  num('brakeTemp', 'f32', 348, 4),
+  num('clutch', 'f32', 364),
+  num('isAIControlled', 'i32', 416),
+  num('tyreContactPoint', 'f32', 420, 12),
+  num('tyreContactNormal', 'f32', 468, 12),
+  num('tyreContactHeading', 'f32', 516, 12),
+  num('brakeBias', 'f32', 564),
+  num('localVelocity', 'f32', 568, 3),
+  num('slipRatio', 'f32', 640, 4),
+  num('slipAngle', 'f32', 656, 4),
+  num('waterTemp', 'f32', 712),
+  num('brakePressure', 'f32', 716, 4),
+  num('frontBrakeCompound', 'i32', 732),
+  num('rearBrakeCompound', 'i32', 736),
+  num('padLife', 'f32', 740, 4),
+  num('discLife', 'f32', 756, 4),
+  num('ignitionOn', 'i32', 772),
+  num('starterEngineOn', 'i32', 776),
+  num('isEngineRunning', 'i32', 780),
+  num('kerbVibration', 'f32', 784),
+  num('slipVibrations', 'f32', 788),
+  num('gVibrations', 'f32', 792),
+  num('absVibrations', 'f32', 796),
+];
+
+export const GRAPHICS_LAYOUT: Layout = [
+  num('packetId', 'i32', 0),
+  /** ACC_STATUS: 0 off (menus), 1 replay, 2 live, 3 pause. */
+  num('status', 'i32', 4),
+  /** ACC_SESSION_TYPE, see ACC_SESSION_TYPES. */
+  num('session', 'i32', 8),
+  wstr('currentTime', 12, 15),
+  wstr('lastTime', 42, 15),
+  wstr('bestTime', 72, 15),
+  wstr('split', 102, 15),
+  num('completedLaps', 'i32', 132),
+  num('position', 'i32', 136),
+  /** Milliseconds. */
+  num('iCurrentTime', 'i32', 140),
+  num('iLastTime', 'i32', 144),
+  num('iBestTime', 'i32', 148),
+  num('sessionTimeLeft', 'f32', 152),
+  num('distanceTraveled', 'f32', 156),
+  num('isInPit', 'i32', 160),
+  num('currentSectorIndex', 'i32', 164),
+  num('lastSectorTime', 'i32', 168),
+  num('numberOfLaps', 'i32', 172),
+  wstr('tyreCompound', 176, 33),
+  num('replayTimeMultiplier', 'f32', 244),
+  num('normalizedCarPosition', 'f32', 248),
+  num('activeCars', 'i32', 252),
+  num('carCoordinates', 'f32', 256, 180),
+  num('carID', 'i32', 976, 60),
+  num('playerCarID', 'i32', 1216),
+  num('penaltyTime', 'f32', 1220),
+  num('flag', 'i32', 1224),
+  num('penalty', 'i32', 1228),
+  num('idealLineOn', 'i32', 1232),
+  num('isInPitLane', 'i32', 1236),
+  num('surfaceGrip', 'f32', 1240),
+  num('mandatoryPitDone', 'i32', 1244),
+  num('windSpeed', 'f32', 1248),
+  num('windDirection', 'f32', 1252),
+  num('isSetupMenuVisible', 'i32', 1256),
+  num('mainDisplayIndex', 'i32', 1260),
+  num('secondaryDisplayIndex', 'i32', 1264),
+  num('TC', 'i32', 1268),
+  num('TCCut', 'i32', 1272),
+  num('EngineMap', 'i32', 1276),
+  num('ABS', 'i32', 1280),
+  num('fuelXLap', 'f32', 1284),
+  num('rainLights', 'i32', 1288),
+  num('flashingLights', 'i32', 1292),
+  num('lightsStage', 'i32', 1296),
+  num('exhaustTemperature', 'f32', 1300),
+  num('wiperLV', 'i32', 1304),
+  num('driverStintTotalTimeLeft', 'i32', 1308),
+  num('driverStintTimeLeft', 'i32', 1312),
+  num('rainTyres', 'i32', 1316),
+  num('sessionIndex', 'i32', 1320),
+  num('usedFuel', 'f32', 1324),
+  wstr('deltaLapTime', 1328, 15),
+  num('iDeltaLapTime', 'i32', 1360),
+  wstr('estimatedLapTime', 1364, 15),
+  num('iEstimatedLapTime', 'i32', 1396),
+  num('isDeltaPositive', 'i32', 1400),
+  num('iSplit', 'i32', 1404),
+  num('isValidLap', 'i32', 1408),
+  num('fuelEstimatedLaps', 'f32', 1412),
+  wstr('trackStatus', 1416, 33),
+  num('missingMandatoryPits', 'i32', 1484),
+  num('clock', 'f32', 1488),
+  num('directionLightsLeft', 'i32', 1492),
+  num('directionLightsRight', 'i32', 1496),
+  num('globalYellow', 'i32', 1500),
+  num('globalYellow1', 'i32', 1504),
+  num('globalYellow2', 'i32', 1508),
+  num('globalYellow3', 'i32', 1512),
+  num('globalWhite', 'i32', 1516),
+  num('globalGreen', 'i32', 1520),
+  num('globalChequered', 'i32', 1524),
+  num('globalRed', 'i32', 1528),
+  num('mfdTyreSet', 'i32', 1532),
+  num('mfdFuelToAdd', 'f32', 1536),
+  num('mfdTyrePressure', 'f32', 1540, 4),
+  num('trackGripStatus', 'i32', 1556),
+  /** ACC_RAIN_INTENSITY: 0 none … 5 thunderstorm. */
+  num('rainIntensity', 'i32', 1560),
+  num('rainIntensityIn10min', 'i32', 1564),
+  num('rainIntensityIn30min', 'i32', 1568),
+  num('currentTyreSet', 'i32', 1572),
+  num('strategyTyreSet', 'i32', 1576),
+  num('gapAhead', 'i32', 1580),
+  num('gapBehind', 'i32', 1584),
+];
+
+export const STATIC_LAYOUT: Layout = [
+  wstr('smVersion', 0, 15),
+  wstr('acVersion', 30, 15),
+  num('numberOfSessions', 'i32', 60),
+  num('numCars', 'i32', 64),
+  wstr('carModel', 68, 33),
+  wstr('track', 134, 33),
+  wstr('playerName', 200, 33),
+  wstr('playerSurname', 266, 33),
+  wstr('playerNick', 332, 33),
+  num('sectorCount', 'i32', 400),
+  num('maxRpm', 'i32', 412),
+  num('maxFuel', 'f32', 416),
+  num('penaltiesEnabled', 'i32', 464),
+  num('aidFuelRate', 'f32', 468),
+  num('aidTireRate', 'f32', 472),
+  num('aidMechanicalDamage', 'f32', 476),
+  num('aidAllowTyreBlankets', 'f32', 480),
+  num('aidStability', 'f32', 484),
+  num('aidAutoClutch', 'i32', 488),
+  num('aidAutoBlip', 'i32', 492),
+  num('trackSplineLength', 'f32', 520),
+  wstr('trackConfiguration', 524, 33),
+  num('isTimedRace', 'i32', 596),
+  num('hasExtraLap', 'i32', 600),
+  wstr('carSkin', 604, 33),
+  num('reversedGridPositions', 'i32', 672),
+  num('pitWindowStart', 'i32', 676),
+  num('pitWindowEnd', 'i32', 680),
+  num('isOnline', 'i32', 684),
+  wstr('dryTyresName', 688, 33),
+  wstr('wetTyresName', 754, 33),
+];
+
+/** Bytes per page: one past the last field ACC defines. */
+export const PAGE_SIZE = { physics: 800, graphics: 1588, static: 820 } as const;
+
+export const ACC_STATUSES = ['off', 'replay', 'live', 'pause'] as const;
+export type AccStatus = (typeof ACC_STATUSES)[number];
+
+/** ACC_SESSION_TYPE, from −1 (unknown). */
+export const ACC_SESSION_TYPES: Record<number, string> = {
+  [-1]: 'unknown',
+  0: 'practice',
+  1: 'qualify',
+  2: 'race',
+  3: 'hotlap',
+  4: 'timeAttack',
+  5: 'drift',
+  6: 'drag',
+  7: 'hotstint',
+  8: 'hotlapSuperpole',
+};
+
+/** ACC_FLAG_TYPE. */
+export const ACC_FLAGS = ['none', 'blue', 'yellow', 'black', 'white', 'chequered', 'penalty', 'green', 'orange'] as const;

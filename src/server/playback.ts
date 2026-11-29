@@ -77,11 +77,13 @@ export class Playback {
     return this.replay !== null;
   }
 
-  /** Packets from the startup source: recorded and analysed, unless a replay has taken over. */
+  /**
+   * Packets from the startup source: analysed and recorded, unless a replay has taken over.
+   * Only the game being driven is recorded, not another one idling in its menus.
+   */
   ingest(bytes: Uint8Array, at: number = Date.now()): void {
     if (this.replay || this.starting) return;
-    this.options.recordings.write(bytes, at);
-    this.options.hub.ingest(bytes, at);
+    if (this.options.hub.ingest(bytes, at)) this.options.recordings.write(bytes, at);
   }
 
   status(): Pick<SourceStatus, 'source' | 'detail' | 'playbackSpeed' | 'paused' | 'replay'> {

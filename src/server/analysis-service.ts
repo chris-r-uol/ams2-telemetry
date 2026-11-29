@@ -32,7 +32,7 @@ import {
 import { DEFAULT_STEP_METRES, resampleByDistance, type ResampledLap } from '../shared/analysis/resample.ts';
 import { analyseSession, coachableLaps, type AnalysedLap, type SessionInsights } from '../shared/analysis/session.ts';
 import { detectStints, stintCorners, summariseStints, type StintCorner, type StintSummary } from '../shared/analysis/stints.ts';
-import type { LapSummary, SessionMeta, StoredLap, TrackInfo } from '../shared/model/types.ts';
+import type { GameId, LapSummary, SessionMeta, StoredLap, TrackInfo } from '../shared/model/types.ts';
 import type { SessionStore } from './storage.ts';
 
 export interface Reference {
@@ -357,8 +357,8 @@ export class AnalysisService {
     return chassis && stored ? chassisLapSeries(stored, chassis.analysis) : null;
   }
 
-  bestReference(track: TrackInfo, car: string, excludeSessionId?: string): Reference | null {
-    const best = this.store.bestLap(track, car, excludeSessionId);
+  bestReference(track: TrackInfo, car: string, excludeSessionId?: string, game?: GameId): Reference | null {
+    const best = this.store.bestLap(track, car, excludeSessionId, game);
     if (!best || best.summary.lapTime === null) return null;
     const lap = this.lap(best.session.id, best.summary.lap);
     if (!lap) return null;

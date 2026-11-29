@@ -9,6 +9,7 @@ import { cornerMetrics, type CornerMetrics } from '../shared/analysis/metrics.ts
 import { DEFAULT_STEP_METRES, resampleByDistance } from '../shared/analysis/resample.ts';
 import { coachableLaps, mean, type AnalysedLap } from '../shared/analysis/session.ts';
 import { detectStints } from '../shared/analysis/stints.ts';
+import { sessionGame } from '../shared/format.ts';
 import type {
   FuelState,
   LapFeedback,
@@ -69,6 +70,8 @@ export class SessionManager {
     analysis.setLiveSessionProvider(() => this.session);
     hub.onTick((tick) => this.handleTick(tick));
     hub.onOfficialLapTime((time) => this.builder.officialLapTime(time));
+    // Another game took over: the lap in progress and the session belong to the old one.
+    hub.onGameChange(() => this.resetFeed(this.source));
   }
 
   onSession(listener: SessionListener): () => void {
@@ -139,6 +142,7 @@ export class SessionManager {
     return {
       at: Date.now(),
       source: this.source,
+      game: this.hub.game,
       receiving,
       gameState: ctx.gameState,
       sessionState: ctx.sessionState,
@@ -202,7 +206,7 @@ export class SessionManager {
   }
 
   /**
-   * You told us the car. AMS2 doesn't name the player's car, so it's saved on the session and
+   * You told us the car. AMS2 doesn't name the player's car (ACC does), so it's saved on the session and
    * assumed for new sessions until you pick another.
    */
   chooseCar(sessionId: string, car: string): SessionMeta | null {
@@ -245,6 +249,7 @@ export class SessionManager {
   private isNewSession(ctx: SessionContext, tick: Tick): boolean {
     const s = this.session;
     if (!s || !ctx.track) return true;
+    if (this.hub.game && sessionGame(s) !== this.hub.game) return true;
     if (s.track.location !== ctx.track.location || s.track.variation !== ctx.track.variation) return true;
     if (ctx.sessionState !== 'invalid' && s.sessionType !== 'invalid' && ctx.sessionState !== s.sessionType) return true;
     if (ctx.car && s.car && s.carSource === 'game' && ctx.car !== s.car) return true;
@@ -270,6 +275,7 @@ export class SessionManager {
       startedAt: now,
       updatedAt: now,
       source: this.source,
+      game: this.hub.game ?? undefined,
       track: { ...track },
       car: ctx.car || remembered,
       carClass: ctx.carClass,
@@ -302,7 +308,7 @@ export class SessionManager {
 
     if (!this.lookedForAllTimeBest && session.car && !this.reference) {
       this.lookedForAllTimeBest = true;
-      const best = this.analysis.bestReference(session.track, session.car, session.id);
+      const best = this.analysis.bestReference(session.track, session.car, session.id, sessionGame(session));
       if (best) {
         this.reference = best;
         this.setCorners(detectCorners(best.resampled));

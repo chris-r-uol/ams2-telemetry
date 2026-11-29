@@ -1,11 +1,12 @@
 /**
- * Raw packet recordings (.ams2rec): record on the gaming PC, replay anywhere.
+ * Raw packet recordings: record on the gaming PC, replay anywhere.
  *
- * Format (gzip-compressed):
- *   "AMS2REC1"                      8-byte magic
+ * Format (gzip-compressed), the same for .ams2rec and .accrec:
+ *   "AMS2REC1"                      8-byte magic (kept from before ACC support)
  *   repeated: u32 LE  ms since start
  *             u16 LE  packet length
- *             bytes   the UDP payload, untouched
+ *             bytes   the packet, untouched: an AMS2 UDP payload, or an ACC
+ *                     shared-memory frame (see shared/acc/frames.ts)
  */
 import { createWriteStream, mkdirSync, openSync } from 'node:fs';
 import { dirname } from 'node:path';

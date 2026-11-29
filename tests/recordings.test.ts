@@ -13,7 +13,7 @@ describe('raw telemetry recordings', () => {
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
   const hub = new TelemetryHub();
-  let sink = (bytes: Uint8Array) => hub.ingest(bytes);
+  let sink = (bytes: Uint8Array): unknown => hub.ingest(bytes);
   const demo = new DemoSimulator((bytes) => sink(bytes), { seed: 5 });
   const context: RecordingContext = { track: 'Coachwood Park Grand Prix', car: 'Demo GT3', sessionId: 'session-a' };
   const settingsFile = join(dir, 'settings.json');

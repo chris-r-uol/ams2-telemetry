@@ -1,5 +1,8 @@
 # Automobilista 2 telemetry protocol
 
+For Assetto Corsa Competizione, which shares telemetry through Windows shared memory
+instead, see [acc.md](acc.md).
+
 AMS2 is built on the Madness engine and speaks the **Project CARS 2 UDP protocol**
 (patch 5, "version 2"). With UDP enabled it broadcasts little-endian C structs to
 port **5606** on your network.
@@ -7,9 +10,11 @@ port **5606** on your network.
 In the game: **Options → System → UDP Frequency 1** (fastest, ~60 Hz) and
 **UDP Protocol Version: Project CARS 2**.
 
-UDP was chosen over shared memory because it needs no Windows-only native code,
+UDP was chosen over AMS2's shared memory because it needs no Windows-only code,
 works across machines (the game PC can broadcast to a laptop), and can be
-recorded and replayed byte for byte on any OS.
+recorded and replayed byte for byte on any OS. ACC has no UDP equivalent with
+inputs and physics, so for ACC the app reads shared memory through a small
+PowerShell bridge ([acc.md](acc.md)).
 
 ## Packets
 

@@ -7,7 +7,7 @@ import { useId, useRef } from 'react';
 import type { CornerProfile } from '../../shared/model/types.ts';
 import { colourAt, colourGradient } from '../lib/colormaps.ts';
 import { useLive } from '../lib/live.ts';
-import { useSettings } from '../lib/settings.ts';
+import { mirrorFor, useSettings } from '../lib/settings.ts';
 import { useElementWidth } from '../lib/useElementWidth.ts';
 import { LiveCard, type CardSize } from './parts.tsx';
 
@@ -58,7 +58,7 @@ function describe(shape: SteeringShape | null): string {
 
 export function CornerSteeringCard({ size }: { size: CardSize }) {
   const report = useLive((s) => s.insights?.lastCorner ?? null);
-  const { mirrorMap } = useSettings();
+  const mirrorMap = mirrorFor(useSettings(), useLive((s) => s.frame?.game));
   const title = 'Last corner steering';
 
   if (!report) {
