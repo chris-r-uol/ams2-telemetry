@@ -12,7 +12,8 @@ import { LiveCoach } from '../src/server/live-coach.ts';
 import { SessionManager } from '../src/server/session-manager.ts';
 import { SessionStore } from '../src/server/storage.ts';
 import { TelemetryHub } from '../src/server/telemetry/hub.ts';
-import { describeLockUps, lockUpMoments } from '../src/shared/format.ts';
+import { summariseSlip } from '../src/shared/analysis/slip.ts';
+import { describeLockUps, describeSlip, lockUpMoments } from '../src/shared/format.ts';
 import type { CornerReport } from '../src/shared/model/types.ts';
 
 describe('live coach on the demo car', () => {
@@ -124,6 +125,17 @@ describe('live coach on the demo car', () => {
     expect(text?.detail).toMatch(/^front left, .* before the apex$/);
   });
 
+  it('draws slip angle through the corner, against your best run and the car’s usual limit', () => {
+    const last = insights.lastCorner!;
+    expect(last.slipLimit!).toBeGreaterThan(0);
+    expect(last.profile.slip).toHaveLength(last.profile.speed.length);
+    expect(last.profile.bestSlip).toHaveLength(last.profile.speed.length);
+    expect(last.profile.slip.some((v) => v !== null && v > 0)).toBe(true);
+    expect(last.profile.bestSlip.some((v) => v !== null && v > 0)).toBe(true);
+    const summary = summariseSlip(last.profile.slip, last.profile.from, last.profile.step, last.profile.apex, last.slipLimit)!;
+    expect(summary.peak).toBeCloseTo(last.slipAngle!, 0);
+  });
+
   it('reads live balance while cornering, including understeer', () => {
     expect(balanceReadings.length).toBeGreaterThan(10);
     expect(balanceReadings.some((v) => v > 0.12)).toBe(true);
@@ -136,6 +148,13 @@ describe('live coach on the demo car', () => {
     const snap = reports.find((r) => r.lap === 5 && r.corner === nameOf(demo.habits.coasting));
     expect(snap, 'report for the last corner of lap 5').toBeDefined();
     expect(snap!.phases?.exit.verdict === 'oversteer' || snap!.events.some((e) => e.kind === 'oversteer')).toBe(true);
+    // The snap shows as slip angle well past what the car usually reaches, after the apex.
+    const { slip, from, step, apex } = snap!.profile;
+    const sideways = summariseSlip(slip, from, step, apex, snap!.slipLimit)!;
+    expect(sideways.peak).toBeGreaterThan(snap!.slipLimit! * 1.5);
+    expect(sideways.peakAt).toBeGreaterThan(apex);
+    expect(sideways.beyond).toBeGreaterThan(10);
+    expect(describeSlip(sideways, null, snap!.slipLimit)).toMatch(/^Slid to /);
     expect(coach.insights().lap).toBe(6);
   });
 });

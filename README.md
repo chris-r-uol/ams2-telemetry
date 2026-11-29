@@ -104,7 +104,7 @@ screen. Every card comes in a **glance** size (one cell) and a **full** size (tw
 the last corner with its speed, balance and throttle and brake strips, your line and steering
 through it against your best run, a grip circle showing how much of the car's grip you used
 through it, how you used the brake and throttle and where a wheel locked, how the brake and throttle traded off
-against the steering (trail braking), the next corner, corner-by-corner time, live
+against the steering (trail braking), how sideways the car got (slip angle) against its usual limit, the next corner, corner-by-corner time, live
 balance, grip events, delta, lap trend, car status and the track map. Start from the Focus, Optimisation and Full presets,
 then choose **Edit layout** to add, resize or swap cards and save your own. Press
 <kbd>1</kbd>–<kbd>9</kbd> to switch between them. The **Card lab** page shows every card in

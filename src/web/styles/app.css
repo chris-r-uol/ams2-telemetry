@@ -2901,15 +2901,54 @@ code {
 }
 
 /* In a Live grid cell the glance traces take whatever height the card has left. */
-.pc-card .corner-profile {
+.pc-card .corner-profile,
+.sl-card .corner-profile {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
 }
 
-.pc-card .corner-profile > div {
+.pc-card .corner-profile > div,
+.sl-card .corner-profile > div {
   flex: 1 1 auto;
   min-height: 0;
+}
+
+/* ============ Slip angle card ============ */
+
+/* How sideways the car usually gets at the limit. */
+.sl-limit {
+  stroke: var(--warning);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.sl-key-limit {
+  color: var(--warning);
+  border-top-style: dashed;
+  border-top-width: 2px;
+}
+
+/* This run above that limit. Always with the peak in degrees and the note in words. */
+.sl-beyond {
+  fill: var(--warning-wash);
+}
+
+.sl-peak circle {
+  fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.sl-peak text {
+  font-size: 13px;
+  font-weight: 650;
+  fill: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.sl-card .sl-peak text {
+  font-size: 16px;
 }
 
 .pc-lock {

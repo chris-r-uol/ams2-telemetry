@@ -1,5 +1,6 @@
 import type { Wheel } from './analysis/chassis.ts';
 import type { CoachTip, TipKind } from './analysis/coach.ts';
+import { SLIP, type SlipPhase, type SlipSummary } from './analysis/slip.ts';
 import type { LiveEvent } from './model/types.ts';
 import type { SessionState } from './protocol/constants.ts';
 
@@ -232,6 +233,32 @@ export function describeLockUps(moments: readonly LockUpMoment[], apex: number):
     title: moments.length === 1 ? 'Lock-up' : `${moments.length} lock-ups`,
     detail: parts.filter((p): p is string => p !== null).join(', '),
   };
+}
+
+const SLIP_PHASE_WORDS: Record<SlipPhase, string> = {
+  entry: 'on the way in',
+  mid: 'mid-corner',
+  exit: 'on the exit',
+};
+
+/** Where in the corner the car was most sideways: "on the way in", "mid-corner", "on the exit". */
+export const slipPhaseWords = (phase: SlipPhase) => SLIP_PHASE_WORDS[phase];
+
+/**
+ * The one thing to say about slip angle through a corner: a slide if there was one,
+ * otherwise how the peak compares with your best run. `limit` is how sideways the car
+ * usually gets at the limit.
+ */
+export function describeSlip(run: SlipSummary, best: SlipSummary | null, limit: number | null): string {
+  const where = SLIP_PHASE_WORDS[run.phase];
+  const peak = `${run.peak.toFixed(1)}°`;
+  if (limit !== null && run.peak >= limit * SLIP.slide) {
+    return `Slid to ${peak} ${where}, ${(run.peak - limit).toFixed(1)}° past the car's usual limit.`;
+  }
+  if (!best) return `Most sideways ${where}, at ${peak}.`;
+  const more = run.peak - best.peak;
+  if (Math.abs(more) < SLIP.same) return `Most sideways ${where}, at ${peak}: much as on your best run.`;
+  return `Most sideways ${where}, at ${peak}: ${Math.abs(more).toFixed(1)}° ${more > 0 ? 'more' : 'less'} than on your best run.`;
 }
 
 /** +18% / −7%, with a true minus sign. */

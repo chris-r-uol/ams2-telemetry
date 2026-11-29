@@ -215,6 +215,9 @@ export interface CornerProfile {
   z: (number | null)[];
   bestX: (number | null)[];
   bestZ: (number | null)[];
+  /** Slip angle, degrees: the most within each step. This run and your best run. Null until a lap has been driven. */
+  slip: (number | null)[];
+  bestSlip: (number | null)[];
   apex: number;
   brakeAt: number | null;
   bestBrakeAt: number | null;
@@ -246,6 +249,8 @@ export interface CornerReport {
   exitSpeed: number;
   bestExitSpeed: number | null;
   slipAngle: number | null;
+  /** How sideways the car usually gets at the limit this session, degrees. Null until there's enough cornering to tell. */
+  slipLimit: number | null;
   events: LiveEvent[];
   tip: CoachTip | null;
   profile: CornerProfile;

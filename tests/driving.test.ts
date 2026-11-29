@@ -1,8 +1,9 @@
 /**
- * Gearing, track use, pedal technique, trail braking and lock-ups, on laps built to show each thing.
+ * Gearing, track use, pedal technique, trail braking, lock-ups and slip angle, on laps built to show each thing.
  */
 import { describe, expect, it } from 'vitest';
-import { describeLockUps, lockUpMoments, wheelsInWords } from '../src/shared/format.ts';
+import { slipAngleProfile, summariseSlip, type SlipSummary } from '../src/shared/analysis/slip.ts';
+import { describeLockUps, describeSlip, lockUpMoments, wheelsInWords } from '../src/shared/format.ts';
 import type { LiveEvent } from '../src/shared/model/types.ts';
 import type { Corner } from '../src/shared/analysis/corners.ts';
 import { analyseGearing, heldGears } from '../src/shared/analysis/gearing.ts';
@@ -256,5 +257,54 @@ describe('lock-ups', () => {
       title: '2 lock-ups',
       detail: 'both fronts, longest 0.5 s, first 80 m before the apex',
     });
+  });
+});
+
+describe('slip angle', () => {
+  const RADIANS = Math.PI / 180;
+  /** 30 m/s, pointing `angle(d)` degrees away from where the car is going. Forwards is negative, as the game sends it. */
+  const sliding = (speed: number, angle: (d: number) => number) =>
+    build(4, (t) => {
+      const degrees = angle(speed * t);
+      return { speed, vLat: speed * Math.sin(degrees * RADIANS), vLon: -speed * Math.cos(degrees * RADIANS) };
+    });
+  // 2° all the way, with a snap to 9° for a few samples around 60 m.
+  const snap = sliding(30, (d) => (d > 58 && d < 62 ? 9 : 2));
+
+  it('keeps the most the car slipped within each stretch, so a short snap still shows', () => {
+    const profile = slipAngleProfile(snap, false, 0, 100, 2);
+    expect(profile).toHaveLength(51);
+    expect(profile[30]).toBeCloseTo(9, 3);
+    expect(profile[10]).toBeCloseTo(2, 3);
+    expect(profile.every((v) => v !== null)).toBe(true);
+  });
+
+  it('has nothing to say at a crawl, or for a lap saved without the car’s own velocity', () => {
+    expect(slipAngleProfile(sliding(5, () => 30), false, 0, 20, 2).every((v) => v === null)).toBe(true);
+    const old = { ...snap, vLat: [], vLon: [] };
+    expect(slipAngleProfile(old, false, 0, 100, 2).every((v) => v === null)).toBe(true);
+  });
+
+  it('finds the peak, the part of the corner it came in, and how far was spent past the usual limit', () => {
+    const profile = slipAngleProfile(snap, false, 0, 100, 2);
+    const summary = summariseSlip(profile, 0, 2, 80, 4)!;
+    expect(summary.peak).toBeCloseTo(9, 3);
+    expect(summary.peakAt).toBeGreaterThanOrEqual(58);
+    expect(summary.peakAt).toBeLessThanOrEqual(62);
+    expect(summary.phase).toBe('entry');
+    expect(summary.beyond).toBeGreaterThanOrEqual(4);
+    expect(summary.beyond).toBeLessThanOrEqual(8);
+    expect(summariseSlip(profile, 0, 2, 60, null)).toMatchObject({ phase: 'mid', beyond: 0 });
+    expect(summariseSlip(profile, 0, 2, 20, null)!.phase).toBe('exit');
+    expect(summariseSlip([null, null], 0, 2, 0, 4)).toBeNull();
+  });
+
+  it('says a slide is a slide, and otherwise sets the peak against your best run', () => {
+    const at = (peak: number, phase: SlipSummary['phase']): SlipSummary => ({ peak, peakAt: 0, phase, beyond: 0 });
+    expect(describeSlip(at(9, 'exit'), at(5, 'mid'), 4.5)).toBe("Slid to 9.0° on the exit, 4.5° past the car's usual limit.");
+    expect(describeSlip(at(6.2, 'mid'), at(5, 'mid'), 4.6)).toBe('Most sideways mid-corner, at 6.2°: 1.2° more than on your best run.');
+    expect(describeSlip(at(3.8, 'mid'), at(5, 'mid'), 4.6)).toBe('Most sideways mid-corner, at 3.8°: 1.2° less than on your best run.');
+    expect(describeSlip(at(5.2, 'entry'), at(5, 'mid'), 4.6)).toBe('Most sideways on the way in, at 5.2°: much as on your best run.');
+    expect(describeSlip(at(5.2, 'mid'), null, null)).toBe('Most sideways mid-corner, at 5.2°.');
   });
 });

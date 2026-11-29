@@ -9,6 +9,7 @@ import { DeltaPotentialCard, LapTrendCard, OneThingCard } from './DriverCards.ts
 import { CornerGripCard } from './GripCard.tsx';
 import { PedalCard } from './PedalCard.tsx';
 import type { CardSize } from './parts.tsx';
+import { CornerSlipCard } from './SlipCard.tsx';
 import { CornerSteeringCard } from './SteeringCard.tsx';
 import { TrailBrakingCard } from './StringCard.tsx';
 import { TrackMapCard } from './TrackMapCard.tsx';
@@ -27,7 +28,8 @@ export type CardId =
   | 'corner-grip'
   | 'track-map'
   | 'pedals'
-  | 'trail-braking';
+  | 'trail-braking'
+  | 'corner-slip';
 
 export type CardKind = 'insight' | 'timing' | 'hud';
 
@@ -165,6 +167,15 @@ export const CARDS: CardDefinition[] = [
     name: 'Trail braking',
     Component: TrailBrakingCard,
     what: "\"String theory\" for the corner you just drove: brake against steering on the way in, throttle against steering on the way out, over your best run. Imagine a string from the wheel to the pedal: as the lock goes on it pulls the brake off, and as the lock comes off it lets the throttle down. The dashed diagonal is that string. Shows where the brake came off, how much brake was still on with half the lock, and how much lock was left when you went flat out.",
+    updates: 'Once per corner, as you exit',
+    kind: 'insight',
+  },
+  {
+    id: 'corner-slip',
+    letter: 'O',
+    name: 'Last corner slip angle',
+    Component: CornerSlipCard,
+    what: "How sideways the car got through the corner you just drove, over your best run. Slip angle is how far the car points away from where it's going: a few degrees is the tyres working. The dashed line is how far this car usually gets at the limit, learned from your laps. Above it the car is sliding and scrubbing speed, and that stretch is shaded; well under it all the way through, there may be grip left. The peak is marked, with where in the corner it came.",
     updates: 'Once per corner, as you exit',
     kind: 'insight',
   },

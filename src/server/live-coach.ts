@@ -20,6 +20,7 @@ import { CORNER_STEP, cornerGripRun, cornerStart, gripEnvelope, type GripEnvelop
 import { cornerPedals, fullThrottleShare } from '../shared/analysis/pedals.ts';
 import { cornerMetrics } from '../shared/analysis/metrics.ts';
 import { lapLength, resampleByDistance, valueAt, type ResampledLap } from '../shared/analysis/resample.ts';
+import { slipAngleProfile } from '../shared/analysis/slip.ts';
 import { coachableLaps, type AnalysedLap } from '../shared/analysis/session.ts';
 import type {
   CornerPlan,
@@ -53,6 +54,8 @@ export class LiveCoach {
   private recentLaps: { summary: LapSummary; trace: LapTrace }[] = [];
   private calibration: { availability: ChannelAvailability; calibration: ChassisCalibration } | null = null;
   private grip: GripEnvelope | null = null;
+  /** Slip angle round each completed lap, every `PROFILE_STEP` metres from the line, by lap number. */
+  private slipByLap = new Map<number, (number | null)[]>();
   private sessionId: string | null = null;
   private lap = -1;
   private done = new Set<number>();
@@ -127,6 +130,7 @@ export class LiveCoach {
     this.recentLaps = [];
     this.calibration = null;
     this.grip = null;
+    this.slipByLap = new Map();
     this.lap = -1;
     this.done = new Set();
     this.previous = null;
@@ -195,6 +199,10 @@ export class LiveCoach {
         this.recentLaps.map((l) => l.trace),
         this.recentLaps.map((l) => incidentMask(l.trace, impactG, velocityAxesSwapped)),
       );
+      // Kept for every lap, not just the recent ones: your best run through a corner may be a long way back.
+      if (this.calibration.availability.slipAngle && trace.d.length) {
+        this.slipByLap.set(summary.lap, slipAngleProfile(trace, velocityAxesSwapped, 0, trace.d[trace.d.length - 1], PROFILE_STEP));
+      }
     }
     this.rebuildPlans(feedback);
     this.emit();
@@ -251,6 +259,12 @@ export class LiveCoach {
     const chassis = this.calibration
       ? analyseRun(trace, corner, this.calibration.availability, this.calibration.calibration, lap)
       : null;
+    // Slip angle on the profile's points: this run from the lap being driven, your best run from when it was.
+    const from = cornerStart(corner);
+    const slip = this.calibration?.availability.slipAngle
+      ? slipAngleProfile(trace, this.calibration.calibration.velocityAxesSwapped, from, corner.exit, PROFILE_STEP)
+      : null;
+    const bestSlip = (best && this.slipByLap.get(best.lap.summary.lap)?.slice(Math.round(from / PROFILE_STEP))) ?? null;
     const events: LiveEvent[] = (chassis?.events ?? []).map((e) => ({
       kind: e.kind,
       wheel: e.wheel,
@@ -281,9 +295,10 @@ export class LiveCoach {
       exitSpeed: metrics.exitSpeed,
       bestExitSpeed: bestMetrics?.exitSpeed ?? null,
       slipAngle: chassis?.slipAngle ?? null,
+      slipLimit: this.calibration?.calibration.slideSlipAngle ?? null,
       events,
       tip: tip ?? null,
-      profile: profileFor(corner, run, best?.lap.resampled ?? null, chassis, metrics.brakePoint, bestMetrics?.brakePoint ?? null),
+      profile: profileFor(corner, run, best?.lap.resampled ?? null, chassis, metrics.brakePoint, bestMetrics?.brakePoint ?? null, slip, bestSlip),
       grip: this.grip
         ? {
             run: cornerGripRun(this.grip, corner, run, this.incidentsIn(trace)),
@@ -346,8 +361,12 @@ function profileFor(
   chassis: RunAnalysis | null,
   brakeAt: number | null,
   bestBrakeAt: number | null,
+  slipRun: (number | null)[] | null,
+  slipBest: (number | null)[] | null,
 ): CornerProfile {
   const from = cornerStart(corner);
+  const slip: (number | null)[] = [];
+  const bestSlip: (number | null)[] = [];
   const speed: (number | null)[] = [];
   const bestSpeed: (number | null)[] = [];
   const balance: (number | null)[] = [];
@@ -377,6 +396,8 @@ function profileFor(
     z.push(finite(valueAt(run, 'z', d)));
     bestX.push(best ? finite(valueAt(best, 'x', d)) : null);
     bestZ.push(best ? finite(valueAt(best, 'z', d)) : null);
+    slip.push(slipRun?.[speed.length - 1] ?? null);
+    bestSlip.push(slipBest?.[speed.length - 1] ?? null);
     if (chassis && chassis.d.length) {
       while (j < chassis.d.length - 1 && Math.abs(chassis.d[j + 1] - d) <= Math.abs(chassis.d[j] - d)) j++;
       const value = chassis.balance[j];
@@ -401,6 +422,8 @@ function profileFor(
     z,
     bestX,
     bestZ,
+    slip,
+    bestSlip,
     apex: corner.apex,
     brakeAt,
     bestBrakeAt,

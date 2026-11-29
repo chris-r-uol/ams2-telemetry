@@ -246,6 +246,41 @@ The Car setup page can cover one stint too, and compare it with another:
 
 The analysis lives in [`src/shared/analysis/stints.ts`](../src/shared/analysis/stints.ts).
 
+## 11. Slip angle
+
+**Slip angle** is how far the car points away from where it's going, from its own sideways
+and forwards velocity ([how it's measured](car-setup.md#sliding)). A few degrees is the tyres
+working: in recordings of a GT3 car, the usual limit comes out at four to five. Much more
+than the car usually reaches is a slide, which scrubs speed; much less, all the way through
+a corner, and there may be grip left.
+
+The **Last corner slip angle** card draws it for every corner you drive, over your best run
+through that corner:
+
+- The trace is the most the car slipped within each 2 m, not the average, so a snap lasting
+  a few samples still shows.
+- The dashed line is the car's **usual limit**: the slip angle it stays under for 95% of its
+  cornering this session. It's learned from your laps, so the card has nothing to draw until
+  a full lap has been driven.
+- Where the trace is above that line the car was past its usual limit, and that stretch is
+  shaded. The peak is marked in degrees.
+
+| Measure | Meaning |
+|---|---|
+| Most sideways | the peak through the corner |
+| Where | on the way in, mid-corner (within 15 m of the slowest point) or on the exit |
+| Past the usual limit | metres of the corner spent above the dashed line |
+
+The note under the trace calls it a slide when the peak is at least one and a half times the
+usual limit. Otherwise it sets the peak against your best run, and says they're much the
+same when they're within a degree.
+
+The angle has no direction here: it doesn't say whether the front or the rear let go. The
+balance on the Last corner card does that. Below 43 km/h (the pit lane, a spin coming to
+rest) it isn't measured.
+
+The analysis lives in [`src/shared/analysis/slip.ts`](../src/shared/analysis/slip.ts).
+
 ## Limitations
 
 - Corners are numbered in the order they're detected (T1, T2, …), which may not match
