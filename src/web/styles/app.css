@@ -3090,6 +3090,74 @@ code {
   font-weight: 600;
 }
 
+/*
+ * This run's marked stretches, drawn under its line like a highlighter, in the colours used
+ * everywhere else: yellow a lock-up, blue understeer, red oversteer.
+ */
+.st-mark {
+  fill: none;
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-opacity: 0.6;
+}
+
+.st-mark.is-lock-up {
+  stroke: var(--warning);
+}
+
+.st-mark.is-understeer {
+  stroke: var(--lap);
+}
+
+.st-mark.is-oversteer {
+  stroke: var(--brake);
+}
+
+.st-mark-dot {
+  fill-opacity: 0.6;
+}
+
+.st-mark-dot.is-lock-up {
+  fill: var(--warning);
+}
+
+.st-mark-dot.is-understeer {
+  fill: var(--lap);
+}
+
+.st-mark-dot.is-oversteer {
+  fill: var(--brake);
+}
+
+.st-mark-label {
+  font-size: 11px;
+  font-weight: 650;
+  fill: var(--warning-ink);
+  paint-order: stroke;
+  stroke: var(--surface-2);
+  stroke-width: 3px;
+}
+
+.st-marks {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.8125rem;
+}
+
+.st-marks li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.st-marks .swatch {
+  flex: none;
+}
+
 
 /* Which game: setup for both games on the waiting screen, and a notice when the dashboard switches. */
 .empty-state:has(.game-setup) {

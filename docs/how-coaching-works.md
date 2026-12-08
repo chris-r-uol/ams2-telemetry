@@ -193,6 +193,21 @@ The **Trail braking** card plots it for every corner, against your best run thro
 | Flat out | share of the lock still on when the throttle reached 95% |
 | Most throttle at 80%+ lock | throttle fed in before the wheel starts to unwind |
 
+Where the pedal asked for more grip than the tyres had left, this run's trace is marked in
+the colours used across the dashboard:
+
+- **Yellow, on the way in:** a wheel locked. The plot labels it with the wheels (◉ FL), and
+  a line says how much lock and brake were on, such as *"Front left locked at 8–36% lock,
+  on 70% brake"*.
+- **Blue or red, on the way out:** the car understeered or oversteered on the throttle,
+  using the same balance measure and ±12% threshold as the Last corner card. Neutral stays
+  unmarked. Balance needs a few laps of calibration first, and the card says so until then.
+
+Every mark is also said in words under the plots, so colour is never the only signal. A
+lock-up or an oversteer moment takes over the card's coaching note, since it's the tyres
+saying the pedal asked too much; understeer on the throttle comes after the comparisons
+with your best run. Only this run is marked: lock-ups and balance aren't kept for the best run.
+
 Steering is smoothed over about 10 m, so a quick correction isn't read as the corner's
 lock. The analysis lives in
 [`src/shared/analysis/string-theory.ts`](../src/shared/analysis/string-theory.ts).

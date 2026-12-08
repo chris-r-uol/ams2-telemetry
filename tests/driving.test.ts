@@ -9,7 +9,7 @@ import type { Corner } from '../src/shared/analysis/corners.ts';
 import { analyseGearing, heldGears } from '../src/shared/analysis/gearing.ts';
 import { cornerPedals, fullThrottleShare } from '../src/shared/analysis/pedals.ts';
 import { resampleByDistance } from '../src/shared/analysis/resample.ts';
-import { stringTheory } from '../src/shared/analysis/string-theory.ts';
+import { balanceMarks, lockUpMarks, markedStretches, stringTheory } from '../src/shared/analysis/string-theory.ts';
 import { analyseTrackUse } from '../src/shared/analysis/track-use.ts';
 import { emptyTrace, type LapSummary, type LapTrace } from '../src/shared/model/types.ts';
 
@@ -212,6 +212,42 @@ describe('trail braking (string theory)', () => {
 
   it("doesn't read a corner taken with hardly any steering", () => {
     expect(stringTheory([0.01, 0.02, 0.01], [1, 0, 0], [0, 1, 1])).toBeNull();
+  });
+
+  // Same corner, sampled every 2 m from 100 m into the lap.
+  const trailing = corner(
+    (i) => (i < 10 ? 1 : i <= 30 ? 1 - (i - 10) / 20 : 0),
+    (i) => (i < 30 ? 0 : Math.min(1, (i - 30) / 25)),
+  );
+
+  it('marks where a wheel was locked on the way in, by distance along the corner', () => {
+    const points = trailing.entry!.points;
+    // Locked from 130 m to 136 m: samples 15 to 18.
+    const marks = lockUpMarks(points, 100, 2, [{ from: 130, until: 136 }]);
+    const locked = points.filter((_, i) => marks[i] === 'lock-up').map((p) => p.index);
+    expect(locked).toEqual([15, 16, 17, 18]);
+    expect(lockUpMarks(points, 100, 2, []).every((m) => m === null)).toBe(true);
+  });
+
+  it('marks understeer and oversteer on the way out, leaving neutral alone', () => {
+    const balance = Array.from({ length: 60 }, (_, i) => (i >= 34 && i <= 37 ? -0.3 : i >= 44 && i <= 45 ? 0.25 : 0.05));
+    const points = trailing.exit!.points;
+    const stretches = markedStretches(balanceMarks(points, balance));
+    expect(stretches.map((s) => [s.mark, points[s.first].index, points[s.last].index])).toEqual([
+      ['oversteer', 34, 37],
+      ['understeer', 44, 45],
+    ]);
+    expect(balanceMarks(points, []).every((m) => m === null)).toBe(true);
+  });
+
+  it('joins stretches a sample or two apart, but never across another mark', () => {
+    const marks = ['oversteer', null, 'oversteer', 'understeer', null, null, null, 'understeer'] as const;
+    expect(markedStretches([...marks])).toHaveLength(4);
+    expect(markedStretches([...marks], 2).map((s) => [s.mark, s.first, s.last])).toEqual([
+      ['oversteer', 0, 2],
+      ['understeer', 3, 3],
+      ['understeer', 7, 7],
+    ]);
   });
 });
 

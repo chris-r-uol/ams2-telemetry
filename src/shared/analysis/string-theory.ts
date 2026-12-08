@@ -9,7 +9,12 @@
  * a driver doing that traces the diagonal: full brake at no lock falling to no brake
  * at full lock on the way in, and no throttle at full lock rising to full throttle
  * with the wheel straight on the way out.
+ *
+ * Stretches of the trace can be marked in the dashboard's usual colours: where a wheel
+ * locked on the way in (the brake asking more than the tyres had left while turning),
+ * and where the car understeered or oversteered on the way out (the throttle doing the same).
  */
+import { CHASSIS } from './chassis.ts';
 
 type Series = (number | null)[];
 
@@ -30,6 +35,8 @@ export interface StringPoint {
   steer: number;
   /** Brake on the way in, throttle on the way out, 0..1. */
   pedal: number;
+  /** Which sample of the corner's series it came from. */
+  index: number;
 }
 
 export interface StringEntry {
@@ -99,7 +106,7 @@ export function stringTheory(steering: Series, brake: Series, throttle: Series):
     for (let i = brakeFrom; i <= lockAt; i++) {
       const b = brake[i];
       if (b === null || steer[i] === null) continue;
-      points.push({ steer: share(i), pedal: b });
+      points.push({ steer: share(i), pedal: b, index: i });
       if (b > peak) {
         peak = b;
         peakAt = i;
@@ -128,7 +135,7 @@ export function stringTheory(steering: Series, brake: Series, throttle: Series):
     const t = throttle[i];
     if (t === null || steer[i] === null) continue;
     const s = share(i);
-    points.push({ steer: s, pedal: t });
+    points.push({ steer: s, pedal: t, index: i });
     if (flatOutAt === null && t >= STRING.flatOut) flatOutAt = s;
     if (t >= STRING.flatOut && s < 0.1) break;
   }
@@ -142,4 +149,56 @@ export function stringTheory(steering: Series, brake: Series, throttle: Series):
     : null;
 
   return { lock, entry, exit };
+}
+
+export type StringMark = 'lock-up' | 'understeer' | 'oversteer';
+
+/** Consecutive points of a trace with the same mark: indices into its points. */
+export interface MarkedStretch {
+  mark: StringMark;
+  first: number;
+  last: number;
+}
+
+/**
+ * Where a wheel was locked on the way in. Sample `i` of the corner's series is `from + i × step`
+ * metres into the lap; a lock-up covers it if it touches that sample's step.
+ */
+export function lockUpMarks(
+  points: readonly StringPoint[],
+  from: number,
+  step: number,
+  lockUps: readonly { from: number; until: number }[],
+): (StringMark | null)[] {
+  return points.map((p) => {
+    const d = from + p.index * step;
+    return lockUps.some((l) => l.from <= d + step / 2 && l.until >= d - step / 2) ? 'lock-up' : null;
+  });
+}
+
+/**
+ * The car's balance on the way out, from the corner's balance series: extra steering as a share
+ * of what the car needed, + understeer, − oversteer. Neutral and unknown points aren't marked.
+ */
+export function balanceMarks(points: readonly StringPoint[], balance: Series): (StringMark | null)[] {
+  return points.map((p) => {
+    const r = balance[p.index] ?? null;
+    return r === null ? null : r > CHASSIS.balance ? 'understeer' : r < -CHASSIS.balance ? 'oversteer' : null;
+  });
+}
+
+/**
+ * Groups marks into stretches, leaving out unmarked points. Stretches of the same mark with no
+ * more than `maxGap` unmarked points between them count as one.
+ */
+export function markedStretches(marks: readonly (StringMark | null)[], maxGap = 0): MarkedStretch[] {
+  const stretches: MarkedStretch[] = [];
+  marks.forEach((mark, i) => {
+    if (!mark) return;
+    const last = stretches.at(-1);
+    const joins = last && last.mark === mark && i - last.last - 1 <= maxGap && marks.slice(last.last + 1, i).every((m) => m === null);
+    if (joins) last.last = i;
+    else stretches.push({ mark, first: i, last: i });
+  });
+  return stretches;
 }
