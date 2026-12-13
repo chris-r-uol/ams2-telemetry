@@ -8,12 +8,13 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { AnalysisService } from '../src/server/analysis-service.ts';
 import { DemoSimulator } from '../src/server/demo/simulator.ts';
-import { LiveCoach } from '../src/server/live-coach.ts';
+import { LiveCoach, PROFILE_TAIL, profileEnd } from '../src/server/live-coach.ts';
 import { SessionManager } from '../src/server/session-manager.ts';
 import { SessionStore } from '../src/server/storage.ts';
 import { TelemetryHub } from '../src/server/telemetry/hub.ts';
 import { summariseSlip } from '../src/shared/analysis/slip.ts';
 import { describeLockUps, describeSlip, lockUpMoments } from '../src/shared/format.ts';
+import type { Corner } from '../src/shared/analysis/corners.ts';
 import type { CornerReport } from '../src/shared/model/types.ts';
 
 describe('live coach on the demo car', () => {
@@ -83,7 +84,9 @@ describe('live coach on the demo car', () => {
   it('measures grip used through the corner, for this run and the best run', () => {
     const grip = insights.lastCorner!.grip!;
     expect(grip).not.toBeNull();
-    expect(grip.run.use).toHaveLength(insights.lastCorner!.profile.speed.length);
+    // Grip is measured through the corner itself: the profile's points up to the exit.
+    const { from, step, exit } = insights.lastCorner!.profile;
+    expect(grip.run.use).toHaveLength(Math.floor((exit - from) / step + 1e-9) + 1);
     expect(grip.best).not.toBeNull();
     for (const summary of [grip.run.summary, grip.best!.summary]) {
       expect(summary.use).toBeGreaterThan(0.4);
@@ -156,5 +159,33 @@ describe('live coach on the demo car', () => {
     expect(sideways.beyond).toBeGreaterThan(10);
     expect(describeSlip(sideways, null, snap!.slipLimit)).toMatch(/^Slid to /);
     expect(coach.insights().lap).toBe(6);
+  });
+});
+
+describe('where a corner profile ends', () => {
+  // A corner from 100 m, slowest at 200 m, its exit measured at 320 m; the next corner starts at 600 m.
+  const corner: Corner = { id: 1, name: 'T1', entry: 100, apex: 200, exit: 320, ranges: [[100, 600]], minSpeed: 20, direction: 'right' };
+  /** A trace every metre to `to`, with the wheel at `lock` up to `unwound` metres and straight after. */
+  const trace = (unwound: number, to: number, lock = 0.4) => {
+    const d = Array.from({ length: to + 1 }, (_, i) => i);
+    return { d, steering: d.map((x) => (x >= 120 && x < unwound ? lock : 0.01)) };
+  };
+
+  it('stops at the exit when the wheel is already straight there', () => {
+    expect(profileEnd(corner, trace(300, 340))).toBe(320);
+  });
+
+  it('runs on until the wheel has been straight for a few metres in a long corner', () => {
+    expect(profileEnd(corner, trace(390, 420))).toBe(400);
+  });
+
+  it("waits while the wheel is still turning, and doesn't run on for ever", () => {
+    expect(profileEnd(corner, trace(1000, 380))).toBeNull();
+    expect(profileEnd(corner, trace(1000, 700))).toBe(320 + PROFILE_TAIL);
+  });
+
+  it('never runs into the next corner', () => {
+    const close: Corner = { ...corner, ranges: [[100, 360]] };
+    expect(profileEnd(close, trace(1000, 700))).toBe(360);
   });
 });

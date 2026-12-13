@@ -44,8 +44,51 @@ const CALIBRATION_LAPS = 6;
 const BALANCE_SMOOTHING = 0.15;
 /** Ticks without cornering before the balance reading clears. */
 const STRAIGHT_TICKS = 20;
-/** Profiles line up point for point with grip runs. */
+/** Profiles line up point for point with grip runs, which stop at the corner's exit. */
 const PROFILE_STEP = CORNER_STEP;
+/** How far past a corner's exit its profile may run while the wheel is still turning, metres. */
+export const PROFILE_TAIL = 150;
+/** The wheel counts as straight within this share of the corner's most lock (and at least 2% of full lock)… */
+const STRAIGHT_SHARE = 0.15;
+/** …for this far, metres. */
+const STRAIGHT_FOR = 10;
+
+/** Index of the first sample at or after `distance`. */
+function firstAtOrAfter(d: readonly number[], distance: number): number {
+  let lo = 0;
+  let hi = d.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (d[mid] < distance) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/**
+ * Where a corner's profile ends. At its exit if the wheel is straight there; otherwise once
+ * the wheel has been straight for `STRAIGHT_FOR` metres, so a long corner's unwinding is
+ * drawn in full. Never more than `PROFILE_TAIL` past the exit, nor into the next corner.
+ * Null while the car is still turning and neither limit has been reached on this trace.
+ */
+export function profileEnd(corner: Corner, trace: Pick<LapTrace, 'd' | 'steering'>): number | null {
+  const { d, steering } = trace;
+  const limit = Math.max(corner.exit, Math.min(corner.exit + PROFILE_TAIL, corner.ranges[0]?.[1] ?? corner.exit));
+  const exitAt = firstAtOrAfter(d, corner.exit);
+  if (exitAt >= d.length) return null;
+  let peak = 0;
+  for (let i = firstAtOrAfter(d, corner.entry); i < exitAt; i++) peak = Math.max(peak, Math.abs(steering[i]));
+  const straight = Math.max(0.02, peak * STRAIGHT_SHARE);
+  if (Math.abs(steering[exitAt]) <= straight) return corner.exit;
+  let straightFrom: number | null = null;
+  for (let i = exitAt; i < d.length; i++) {
+    if (d[i] >= limit) return limit;
+    if (Math.abs(steering[i]) > straight) straightFrom = null;
+    else if (straightFrom === null) straightFrom = d[i];
+    else if (d[i] - straightFrom >= STRAIGHT_FOR) return d[i];
+  }
+  return null;
+}
 
 export class LiveCoach {
   private readonly manager: SessionManager;
@@ -159,10 +202,13 @@ export class LiveCoach {
     const trace = this.manager.currentTrace;
     if (!trace) return;
     for (const corner of this.manager.corners) {
-      // Report once, just after the exit. Don't report corners far behind if we joined mid-lap.
-      if (this.done.has(corner.id) || d < corner.exit || d - corner.exit > 150) continue;
+      // Report once, just after the exit, or once the wheel is straight again in a long corner.
+      // Don't report corners far behind if we joined mid-lap.
+      if (this.done.has(corner.id) || d < corner.exit || d - corner.exit > PROFILE_TAIL + 150) continue;
+      const end = profileEnd(corner, trace);
+      if (end === null || d < end) continue;
       this.done.add(corner.id);
-      this.report(corner, trace, tick.lap, true);
+      this.report(corner, trace, tick.lap, true, end);
     }
   }
 
@@ -174,7 +220,9 @@ export class LiveCoach {
       for (const corner of this.manager.corners) {
         if (previous.done.has(corner.id) || corner.apex >= lastD) continue;
         previous.done.add(corner.id);
-        this.report(corner, trace, summary.lap, false);
+        // The lap ended while the wheel was still turning: the profile stops at the line.
+        const end = profileEnd(corner, trace) ?? Math.max(corner.exit, Math.min(lastD, corner.exit + PROFILE_TAIL));
+        this.report(corner, trace, summary.lap, false, end);
       }
     }
 
@@ -244,7 +292,8 @@ export class LiveCoach {
     return best;
   }
 
-  private report(corner: Corner, trace: LapTrace, lap: number, current: boolean): void {
+  /** `end` is where the profile stops: the corner's exit, or further on if the wheel was still turning there. */
+  private report(corner: Corner, trace: LapTrace, lap: number, current: boolean, end: number): void {
     const run = resampleByDistance(trace);
     if (run.t.length < 10 || lapLength(run) < corner.exit) return;
     const runTime = through(run, corner);
@@ -262,7 +311,7 @@ export class LiveCoach {
     // Slip angle on the profile's points: this run from the lap being driven, your best run from when it was.
     const from = cornerStart(corner);
     const slip = this.calibration?.availability.slipAngle
-      ? slipAngleProfile(trace, this.calibration.calibration.velocityAxesSwapped, from, corner.exit, PROFILE_STEP)
+      ? slipAngleProfile(trace, this.calibration.calibration.velocityAxesSwapped, from, end, PROFILE_STEP)
       : null;
     const bestSlip = (best && this.slipByLap.get(best.lap.summary.lap)?.slice(Math.round(from / PROFILE_STEP))) ?? null;
     const events: LiveEvent[] = (chassis?.events ?? []).map((e) => ({
@@ -298,7 +347,7 @@ export class LiveCoach {
       slipLimit: this.calibration?.calibration.slideSlipAngle ?? null,
       events,
       tip: tip ?? null,
-      profile: profileFor(corner, run, best?.lap.resampled ?? null, chassis, metrics.brakePoint, bestMetrics?.brakePoint ?? null, slip, bestSlip),
+      profile: profileFor(corner, end, run, best?.lap.resampled ?? null, chassis, metrics.brakePoint, bestMetrics?.brakePoint ?? null, slip, bestSlip),
       grip: this.grip
         ? {
             run: cornerGripRun(this.grip, corner, run, this.incidentsIn(trace)),
@@ -356,6 +405,7 @@ function through(lap: ResampledLap, corner: Corner): number {
 
 function profileFor(
   corner: Corner,
+  end: number,
   run: ResampledLap,
   best: ResampledLap | null,
   chassis: RunAnalysis | null,
@@ -383,7 +433,7 @@ function profileFor(
   const pedal = (value: number) => (Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : null);
   const finite = (value: number) => (Number.isFinite(value) ? value : null);
   let j = 0;
-  for (let d = from; d <= corner.exit; d += PROFILE_STEP) {
+  for (let d = from; d <= end; d += PROFILE_STEP) {
     speed.push(valueAt(run, 'speed', d));
     bestSpeed.push(best ? valueAt(best, 'speed', d) : null);
     throttle.push(pedal(valueAt(run, 'throttleIn', d)));
@@ -425,6 +475,7 @@ function profileFor(
     slip,
     bestSlip,
     apex: corner.apex,
+    exit: corner.exit,
     brakeAt,
     bestBrakeAt,
   };

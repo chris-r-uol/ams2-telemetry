@@ -235,6 +235,11 @@ export interface CornerProfile {
   slip: (number | null)[];
   bestSlip: (number | null)[];
   apex: number;
+  /**
+   * Where the corner's exit is measured, metres. The profile can run on past it, until the
+   * wheel is straight again, so a long corner's unwinding isn't cut off.
+   */
+  exit: number;
   brakeAt: number | null;
   bestBrakeAt: number | null;
 }

@@ -64,6 +64,12 @@ For every lap and every corner:
 | Coasting | metres with neither pedal applied between braking and throttle |
 | Off track | two or more wheels on grass, gravel, sand or similar |
 
+The Live page's corner cards (speed, steering, pedals, slip and trail braking) are drawn
+from the braking zone to the exit, and on past it if the wheel is still turning there: in a
+long corner they carry on until the wheel has been straight for 10 m, up to 150 m past the
+exit and never into the next corner. The card updates once that point is passed. Exit speed,
+corner time and grip used are still measured to the exit.
+
 ## 5. Turn differences into advice
 
 When a corner costs more than **0.03 s** against the reference run, the differences
