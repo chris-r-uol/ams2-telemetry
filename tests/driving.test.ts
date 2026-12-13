@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { slipAngleProfile, summariseSlip, type SlipSummary } from '../src/shared/analysis/slip.ts';
-import { describeLockUps, describeSlip, lockUpMoments, wheelsInWords } from '../src/shared/format.ts';
+import { describeLockUps, describeSlip, lockUpMoments, slipHeadline, wheelsInWords } from '../src/shared/format.ts';
 import type { LiveEvent } from '../src/shared/model/types.ts';
 import type { Corner } from '../src/shared/analysis/corners.ts';
 import { analyseGearing, heldGears } from '../src/shared/analysis/gearing.ts';
@@ -11,6 +11,7 @@ import { cornerPedals, fullThrottleShare } from '../src/shared/analysis/pedals.t
 import { resampleByDistance } from '../src/shared/analysis/resample.ts';
 import { balanceMarks, lockUpMarks, markedStretches, stringTheory } from '../src/shared/analysis/string-theory.ts';
 import { analyseTrackUse } from '../src/shared/analysis/track-use.ts';
+import { coachingAction, entryChips, exitChips, markLines, rulerArrow, rulerSpecs } from '../src/web/lib/trail-braking.ts';
 import { emptyTrace, type LapSummary, type LapTrace } from '../src/shared/model/types.ts';
 
 const RATE = 60;
@@ -249,6 +250,61 @@ describe('trail braking (string theory)', () => {
       ['understeer', 7, 7],
     ]);
   });
+
+  // The full card: one thing to try, a chip over each plot, and two rulers against your best run.
+  const noMarks = (n: number) => Array.from({ length: n }, () => null);
+  const lockUp = { wheels: ['FL' as const], from: 130, until: 136, duration: 0.3, peak: -0.6 };
+
+  it('puts a lock-up first in the one thing to try, and names the wheel on its chip', () => {
+    const entry = trailing.entry!.points;
+    const exit = trailing.exit!.points;
+    const lines = markLines(entry, lockUpMarks(entry, 100, 2, [lockUp]), exit, noMarks(exit.length), [lockUp], 100, 2);
+    // Locked at 25–40% lock: too much brake for the lock, not too much brake.
+    expect(coachingAction(lines, trailing, null)).toEqual({ text: 'Let the brake off sooner as the lock goes on.', mark: 'lock-up', ruler: null });
+    expect(entryChips(lines, true, true)).toEqual([expect.objectContaining({ tone: 'lock-up', text: 'FL locked' })]);
+    expect(entryChips([], true, true)).toEqual([{ tone: 'neutral', text: 'No lock-ups' }]);
+    // Until lock-ups can be read there's nothing to say either way.
+    expect(entryChips([], true, false)).toEqual([]);
+  });
+
+  it('says Neutral on the way out only when nothing is marked, even too briefly for a line', () => {
+    const exit = trailing.exit!.points;
+    const brief = noMarks(exit.length).map((_, i) => (i === 3 ? ('oversteer' as const) : null));
+    expect(exitChips([], noMarks(exit.length), true)).toEqual([{ tone: 'neutral', text: 'Neutral' }]);
+    expect(exitChips([], brief, true)).toEqual([]);
+    expect(exitChips([], noMarks(exit.length), false)[0].tone).toBe('unknown');
+    const sliding = noMarks(exit.length).map((_, i) => (i >= 3 && i <= 6 ? ('oversteer' as const) : null));
+    const lines = markLines([], [], exit, sliding, [], 100, 2);
+    expect(exitChips(lines, sliding, true).map((c) => [c.tone, c.text])).toEqual([['oversteer', 'Oversteer']]);
+  });
+
+  it('places the brake coming off and flat out on the rulers, and points only the one the tip is about', () => {
+    // Brake off a quarter of the way into the lock, and flat out late: against a run that trailed to full lock.
+    const run = corner(
+      (i) => (i < 10 ? 1 : i < 15 ? 1 - (i - 10) / 5 : 0),
+      (i) => (i < 40 ? 0 : Math.min(1, (i - 40) / 8)),
+    );
+    const action = coachingAction([], run, trailing)!;
+    expect(action).toEqual({ text: 'Keep a little brake on deeper into the turn, as on your best run.', mark: null, ruler: 'brake-off' });
+    const [brake, flat] = rulerSpecs(run, trailing, 'Best run');
+    expect(brake.you).toBeLessThan(0.3);
+    expect(brake.best).toBeGreaterThan(0.9);
+    // Flat out runs from the most lock on the left to none on the right, so later is further right.
+    expect(flat.you!).toBeLessThan(flat.best!);
+    expect(rulerArrow(brake, action.ruler)).toBeGreaterThan(0);
+    expect(rulerArrow(flat, action.ruler)).toBe(0);
+    expect(rulerArrow(brake, null)).toBe(0);
+  });
+
+  it('puts a run that never went flat out at the far end of the flat-out ruler, marked short', () => {
+    const neverFlat = corner(
+      (i) => (i < 10 ? 1 : i <= 30 ? 1 - (i - 10) / 20 : 0),
+      (i) => (i < 30 ? 0 : 0.6),
+    );
+    const flat = rulerSpecs(neverFlat, null, 'Best run')[1];
+    expect([flat.you, flat.youShort, flat.best, flat.value]).toEqual([1, true, null, 'Not by the exit']);
+    expect(flat.label).toBe('Flat out: not by the exit.');
+  });
 });
 
 describe('lock-ups', () => {
@@ -342,5 +398,15 @@ describe('slip angle', () => {
     expect(describeSlip(at(3.8, 'mid'), at(5, 'mid'), 4.6)).toBe('Most sideways mid-corner, at 3.8°: 1.2° less than on your best run.');
     expect(describeSlip(at(5.2, 'entry'), at(5, 'mid'), 4.6)).toBe('Most sideways on the way in, at 5.2°: much as on your best run.');
     expect(describeSlip(at(5.2, 'mid'), null, null)).toBe('Most sideways mid-corner, at 5.2°.');
+  });
+
+  it('says the same in a few words for the full card, and nothing when there is nothing to add', () => {
+    const at = (peak: number, phase: SlipSummary['phase']): SlipSummary => ({ peak, peakAt: 0, phase, beyond: 0 });
+    expect(slipHeadline(at(9, 'exit'), at(5, 'mid'), 4.5)).toBe('Slid 4.5° past the limit on the exit.');
+    expect(slipHeadline(at(6.2, 'mid'), at(5, 'mid'), 4.6)).toBe('1.2° more sideways than your best run.');
+    expect(slipHeadline(at(3.8, 'mid'), at(5, 'mid'), 4.6)).toBe('1.2° less sideways than your best run.');
+    expect(slipHeadline(at(5.2, 'entry'), at(5, 'mid'), 4.6)).toBe('As sideways as your best run.');
+    // The chart and the ruler already show the peak: without a slide or a best run, there's no headline.
+    expect(slipHeadline(at(5.2, 'mid'), null, 4.6)).toBeNull();
   });
 });

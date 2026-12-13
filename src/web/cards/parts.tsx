@@ -343,3 +343,65 @@ export function CornerProfileChart({
     </figure>
   );
 }
+
+/**
+ * One number of this run against your best run on a ruler: a small dark dot for this run over a
+ * large grey one for your best, as their lines are drawn in the charts. Positions run 0..1, left to right.
+ */
+export function Ruler({
+  name,
+  value,
+  you,
+  best,
+  youShort = false,
+  bestShort = false,
+  ends,
+  label,
+  arrow = 0,
+  zoneFrom = null,
+}: {
+  name: string;
+  /** This run, in words. */
+  value: string;
+  you: number | null;
+  best: number | null;
+  /** The marker stands for "not by the end of the ruler", such as not flat out by the exit: drawn open. */
+  youShort?: boolean;
+  bestShort?: boolean;
+  ends: [string, string];
+  /** The whole ruler in words, for screen readers. */
+  label: string;
+  /** An arrow from this run towards your best, the gap between them: + right, − left, 0 for none. */
+  arrow?: number;
+  /** Where a limit is passed: shaded from there to the right-hand end. */
+  zoneFrom?: number | null;
+}) {
+  const at = (share: number) => `${(Math.min(1, Math.max(0, share)) * 100).toFixed(1)}%`;
+  return (
+    <div className="ruler">
+      <div className="ruler-head">
+        <span className="ruler-name">{name}</span>
+        <span className="ruler-value">{value}</span>
+      </div>
+      <div className="ruler-track" role="img" aria-label={label}>
+        {zoneFrom !== null && zoneFrom < 1 && <span className="ruler-zone" style={{ left: at(zoneFrom) }} />}
+        {best !== null && <span className={`ruler-best${bestShort ? ' is-short' : ''}`} style={{ left: at(best) }} />}
+        {arrow !== 0 && you !== null && best !== null && (
+          <span
+            className={`ruler-gap ${arrow > 0 ? 'is-right' : 'is-left'}`}
+            style={
+              arrow > 0
+                ? { left: at(you), width: `calc(${at(arrow)} - 9px)` }
+                : { left: `calc(${at(best)} + 9px)`, width: `calc(${at(-arrow)} - 9px)` }
+            }
+          />
+        )}
+        {you !== null && <span className={`ruler-you${youShort ? ' is-short' : ''}`} style={{ left: at(you) }} />}
+      </div>
+      <div className="ruler-ends" aria-hidden="true">
+        <span>{ends[0]}</span>
+        <span>{ends[1]}</span>
+      </div>
+    </div>
+  );
+}

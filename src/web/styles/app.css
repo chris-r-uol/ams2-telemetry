@@ -1456,7 +1456,7 @@ code {
   font-variant-numeric: tabular-nums;
 }
 
-.hist-side {
+.hifull-side {
   font-size: 12px;
   font-weight: 600;
   fill: var(--ink-2);
@@ -2934,6 +2934,15 @@ code {
   fill: var(--warning-wash);
 }
 
+/* Mid-corner, either side of the slowest point: where the peak counts as mid-corner. */
+.sl-mid {
+  fill: var(--surface-2);
+}
+
+.sl-best-peak {
+  fill: var(--reference);
+}
+
 .sl-peak circle {
   fill: var(--ink);
   stroke: var(--surface);
@@ -3156,6 +3165,220 @@ code {
 
 .st-marks .swatch {
   flex: none;
+}
+
+.st-plot-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+/* Room for a chip whether or not there is one, so the two plots line up. */
+.st-full .st-plot-title {
+  min-height: 1.6rem;
+}
+
+.st-full .st-plot-title .badge {
+  font-size: 0.8125rem;
+}
+
+.st-chip-unknown {
+  color: var(--ink-muted);
+  background: transparent;
+  border-style: dashed;
+}
+
+/*
+ * Full size of the corner cards read while driving (trail braking, slip angle): the chart,
+ * with one line of words, rulers against your best run, and the numbers folded away beside it.
+ */
+.full-split {
+  display: grid;
+  gap: 0.75rem 1.25rem;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+@container (min-width: 44rem) {
+  .full-split {
+    grid-template-columns: minmax(0, 2fr) minmax(13rem, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  /* Square plots run out of height before width, so the words get the room. */
+  .st-full .full-split {
+    grid-template-columns: minmax(0, 1.3fr) minmax(14rem, 1fr);
+  }
+}
+
+.full-side {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.rulers {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.ruler-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+}
+
+.ruler-name {
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+
+.ruler-value {
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+/* Markers centre on their share of the track, so it's inset by half the widest marker. */
+.ruler-track {
+  position: relative;
+  height: 16px;
+  margin: 0.3rem 8px 0;
+}
+
+.ruler-track::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  right: -8px;
+  top: 50%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  transform: translateY(-50%);
+}
+
+/* Best run wide and grey underneath, this run small and dark on top, as in the plots. */
+.ruler-best,
+.ruler-you {
+  position: absolute;
+  top: 50%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.ruler-best {
+  width: 16px;
+  height: 16px;
+  background: var(--reference);
+}
+
+.ruler-you {
+  width: 10px;
+  height: 10px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+/* Past a limit, from where it starts to the far end. */
+.ruler-zone {
+  position: absolute;
+  top: 50%;
+  right: -8px;
+  height: 10px;
+  border-left: 2px solid var(--warning);
+  background: var(--warning-wash);
+  transform: translateY(-50%);
+}
+
+/* Not reached by the end of the ruler, such as not flat out by the exit: an open marker at the far end. */
+.ruler-best.is-short {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--reference);
+}
+
+.ruler-you.is-short {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+/* From this run towards your best, when your best was quicker through the corner. */
+.ruler-gap {
+  position: absolute;
+  top: 50%;
+  height: 2px;
+  background: var(--ink-muted);
+  transform: translateY(-50%);
+}
+
+.ruler-gap::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  border: 5px solid transparent;
+  transform: translateY(-50%);
+}
+
+.ruler-gap.is-right::after {
+  right: -2px;
+  border-right-width: 0;
+  border-left: 7px solid var(--ink-muted);
+}
+
+.ruler-gap.is-left::after {
+  left: -2px;
+  border-left-width: 0;
+  border-right: 7px solid var(--ink-muted);
+}
+
+.ruler-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+}
+
+/* The one thing to try, edged in the colour of what it's about. */
+.card-action {
+  margin: 0;
+  padding: 0.15rem 0 0.15rem 0.75rem;
+  border-left: 4px solid var(--border-strong);
+  font-size: 1.0625rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.card-action.is-lock-up,
+.card-action.is-warning {
+  border-left-color: var(--warning);
+}
+
+.card-action.is-understeer {
+  border-left-color: var(--lap);
+}
+
+.card-action.is-oversteer {
+  border-left-color: var(--brake);
+}
+
+.card-more {
+  display: grid;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.card-more summary {
+  cursor: pointer;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
+.card-more[open] summary {
+  margin-bottom: 0.35rem;
 }
 
 

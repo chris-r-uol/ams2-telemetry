@@ -269,6 +269,20 @@ export function describeSlip(run: SlipSummary, best: SlipSummary | null, limit: 
   return `Most sideways ${where}, at ${peak}: ${Math.abs(more).toFixed(1)}° ${more > 0 ? 'more' : 'less'} than on your best run.`;
 }
 
+/**
+ * The same in a few words, for the full card, whose chart and rulers show the rest: a slide,
+ * or how much more or less sideways than your best run. Nothing to add without either.
+ */
+export function slipHeadline(run: SlipSummary, best: SlipSummary | null, limit: number | null): string | null {
+  if (limit !== null && run.peak >= limit * SLIP.slide) {
+    return `Slid ${(run.peak - limit).toFixed(1)}° past the limit ${SLIP_PHASE_WORDS[run.phase]}.`;
+  }
+  if (!best) return null;
+  const more = run.peak - best.peak;
+  if (Math.abs(more) < SLIP.same) return 'As sideways as your best run.';
+  return `${Math.abs(more).toFixed(1)}° ${more > 0 ? 'more' : 'less'} sideways than your best run.`;
+}
+
 /** +18% / −7%, with a true minus sign. */
 export function signedPercent(share: number): string {
   const value = Math.round(share * 100);

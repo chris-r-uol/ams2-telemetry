@@ -203,16 +203,29 @@ Where the pedal asked for more grip than the tyres had left, this run's trace is
 the colours used across the dashboard:
 
 - **Yellow, on the way in:** a wheel locked. The plot labels it with the wheels (◉ FL), and
-  a line says how much lock and brake were on, such as *"Front left locked at 8–36% lock,
+  the card says how much lock and brake were on, such as *"Front left locked at 8–36% lock,
   on 70% brake"*.
 - **Blue or red, on the way out:** the car understeered or oversteered on the throttle,
   using the same balance measure and ±12% threshold as the Last corner card. Neutral stays
   unmarked. Balance needs a few laps of calibration first, and the card says so until then.
 
-Every mark is also said in words under the plots, so colour is never the only signal. A
-lock-up or an oversteer moment takes over the card's coaching note, since it's the tyres
-saying the pedal asked too much; understeer on the throttle comes after the comparisons
-with your best run. Only this run is marked: lock-ups and balance aren't kept for the best run.
+Colour is never the only signal. The glance size lists the marks in words under the plots.
+The full size is meant to be read at a glance while driving, so it keeps words to a minimum:
+
+- **A chip over each plot** names what happened in that half of the corner: *◉ FL locked* or
+  *No lock-ups* on the way in, *Understeer*, *Oversteer* or *Neutral* on the way out, in the
+  mark's colour. *Neutral* only shows when nothing on the way out is marked at all.
+- **One thing to try**, edged in the colour of what it's about. A lock-up or an oversteer
+  moment comes first, since it's the tyres saying the pedal asked too much; then the
+  difference from your best run most worth knowing; understeer on the throttle comes last.
+- **Two rulers**, *Brake off* and *Flat out*, on the same lock scale as the plot above
+  each: this run is the small dot, your best run the large grey one, and left is always
+  earlier in the corner. A run that never went flat out sits open at the far end. When the
+  thing to try is about one of them, such as keeping the brake on deeper, that ruler gets
+  an arrow from your dot towards your best, so the arrow and the words always agree.
+- **The numbers and the explanation** fold away under *Numbers, and how to read this*.
+
+Only this run is marked: lock-ups and balance aren't kept for the best run.
 
 Steering is smoothed over about 10 m, so a quick correction isn't read as the corner's
 lock. The analysis lives in
@@ -284,7 +297,9 @@ through that corner:
   cornering this session. It's learned from your laps, so the card has nothing to draw until
   a full lap has been driven.
 - Where the trace is above that line the car was past its usual limit, and that stretch is
-  shaded. The peak is marked in degrees.
+  shaded. The peak is marked in degrees, and your best run's peak with a grey dot.
+- The chart is labelled **In**, **Mid** and **Out**, with mid-corner (within 15 m of the
+  slowest point) shaded, so where each peak came is plain to see.
 
 | Measure | Meaning |
 |---|---|
@@ -295,6 +310,14 @@ through that corner:
 The note under the trace calls it a slide when the peak is at least one and a half times the
 usual limit. Otherwise it sets the peak against your best run, and says they're much the
 same when they're within a degree.
+
+The full size is meant to be read at a glance while driving, like the Trail braking card's:
+the chart fills the cell, and beside it are the same verdict in a few words (*"1.2° less
+sideways than your best run"*, or *"Slid 4.5° past the limit on the exit"* edged in yellow)
+and two rulers, this run the small dot and your best run the large grey one. **Most
+sideways** runs from 0° to the top of the chart's scale, shaded yellow past the usual limit;
+**Past the limit** runs from none of the corner to all of it. The table and the explanation
+fold away under *Numbers, and how to read this*.
 
 The angle has no direction here: it doesn't say whether the front or the rear let go. The
 balance on the Last corner card does that. Below 43 km/h (the pit lane, a spin coming to
