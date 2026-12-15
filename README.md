@@ -157,6 +157,23 @@ and measures how close to the kerbs you take each corner's turn-in, apex and exi
 
 <img src="docs/images/session.png" alt="Session view for the Monza race, with Coach this session, Car setup, Replay session and Download lap data buttons. Best lap 1:41.460 on lap 11, ideal lap 1:40.119, consistency plus or minus 1.19 seconds across 9 laps, and 12 laps. A dot chart of lap times highlights the best lap and marks one lap off the scale, above a table of all laps with sector times, top speed, fuel used, average tyre temperature and status." width="100%">
 
+### A report to keep
+
+**Report**, on the Sessions page and on each session, opens a printable summary of the session.
+Press **Save as PDF** at the top and choose "Save as PDF" as the printer: the pages print as A4.
+It covers:
+- the result and lap times, stint by stint
+- the gap to the cars around you, and the pit stops
+- your best lap on a track map, and its speed against a typical lap
+- where an average lap loses time, corner by corner, with the coaching tips
+- tyre temperatures and pressures
+- every lap with its sectors
+
+The report uses your units, and shows only the parts the session has data for. Laps keep their
+position, gaps, weather, fuel, flags and pit stop times from this version on. Sessions saved
+before then still get a report, without those parts; their pit stops are found from the in and
+out laps.
+
 ### Light theme and phone layout
 
 <table>

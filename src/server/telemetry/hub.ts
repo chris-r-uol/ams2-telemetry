@@ -34,6 +34,9 @@ export interface Tick {
   pitMode: PitMode;
   raceState: RaceState;
   position: number;
+  /** Gap to the car ahead and the car behind in the running order, seconds. Null when there's none or the game doesn't say. */
+  gapAhead: number | null;
+  gapBehind: number | null;
   flag: FlagColour;
   speed: number;
   throttle: number;

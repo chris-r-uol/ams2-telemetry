@@ -5,7 +5,8 @@
  * from the time-stats packet when it arrives in time, otherwise it is
  * estimated from the lap clock to within one tick.
  */
-import { emptyTrace, type LapKind, type LapSummary, type LapTrace, type Quad } from '../../shared/model/types.ts';
+import type { FlagColour } from '../../shared/protocol/constants.ts';
+import { emptyTrace, type LapContext, type LapKind, type LapSummary, type LapTrace, type Quad } from '../../shared/model/types.ts';
 import type { Tick } from './hub.ts';
 
 export interface CompletedLap {
@@ -34,6 +35,34 @@ interface LapInProgress {
   fuelEnd: number | null;
   offTrackCount: number;
   wasOff: boolean;
+  pit: PitAccount;
+  /** The running order and fuel as of the lap's latest tick. */
+  position: number;
+  gapAhead: number | null;
+  gapBehind: number | null;
+  conditions: Conditions | null;
+}
+
+/** What happened in the pit lane during one lap. */
+interface PitAccount {
+  lane: number;
+  stationary: number;
+  fuelAdded: number;
+  /** Wheels whose tyre was swapped: its temperature or wear jumped from one tick to the next. */
+  changed: Set<number>;
+  flags: FlagColour[];
+  /** The last tick's fuel, tyre temperatures and wear, to spot what changed in the box. */
+  fuel: number | null;
+  temps: Quad | null;
+  wear: Quad | null;
+}
+
+/** The weather and the size of the field, which come with the session rather than each tick. */
+export interface Conditions {
+  airC: number;
+  trackC: number;
+  rain: number;
+  cars: number;
 }
 
 function pushSample(tr: LapTrace, t: number, d: number, tick: Tick): void {
@@ -81,13 +110,29 @@ function pushSample(tr: LapTrace, t: number, d: number, tick: Tick): void {
 const LEAVING_PITS = new Set(['inPit', 'drivingOutOfPits', 'inGarage', 'drivingOutOfGarage']);
 // Returning to the garage mid-lap ends the lap in the pits too.
 const ENTERING_PITS = new Set(['drivingIntoPits', 'inPit', 'inGarage']);
+// A stop starts by coming into the pit lane from the circuit. Driving out of the pits after
+// the garage, or at the start of a session, isn't one.
+const PIT_ENTRY = new Set(['drivingIntoPits', 'inPit']);
+const GARAGE = new Set(['inGarage', 'drivingOutOfGarage']);
+/** Slower than this in the pit lane is stood still for the stop, m/s. */
+const STATIONARY = 0.5;
+/** A tyre's temperature jumping this far in one tick means it was swapped, °C. Tyres never cool this fast. */
+const TYRE_SWAP_JUMP = 4;
+/** Wear dropping this much in one tick means a new tyre (wear is sent in steps of about 0.004). */
+const TYRE_SWAP_WEAR = 0.002;
 const OFFICIAL_TIME_TOLERANCE = 0.75;
 /** A lap put in the garage this soon after it began is starting there, not ending there, s. */
 const GARAGE_RETURN = 5;
 
 export class LapBuilder {
   trackLength = 0;
+  /** Set by whoever feeds the ticks, from the session's context. */
+  conditions: Conditions | null = null;
 
+  /** Driven on the circuit since the last reset or visit to the garage, so coming into the pit lane is a stop. */
+  private beenOnTrack = false;
+  /** In the pit lane for a stop, from coming in until back out on the circuit. Can span the line. */
+  private inStop = false;
   private current: LapInProgress | null = null;
   private pending: { lap: LapInProgress; estimate: number; official: number | null } | null = null;
   private recentOfficial: number | null = null;
@@ -122,6 +167,8 @@ export class LapBuilder {
   }
 
   reset(): void {
+    this.beenOnTrack = false;
+    this.inStop = false;
     this.current = null;
     this.pending = null;
     this.recentOfficial = null;
@@ -195,7 +242,43 @@ export class LapBuilder {
       fuelEnd: null,
       offTrackCount: 0,
       wasOff: false,
+      pit: { lane: 0, stationary: 0, fuelAdded: 0, changed: new Set(), flags: [], fuel: null, temps: null, wear: null },
+      position: 0,
+      gapAhead: null,
+      gapBehind: null,
+      conditions: null,
     };
+  }
+
+  /** Time in the pit lane, fuel put in and tyres swapped, from one tick to the next. */
+  private accountPit(lap: LapInProgress, tick: Tick, dt: number): void {
+    const pit = lap.pit;
+    if (tick.flag && tick.flag !== 'none' && !pit.flags.includes(tick.flag)) pit.flags.push(tick.flag);
+    if (tick.pitMode === 'none') {
+      if (tick.speed > 5) this.beenOnTrack = true;
+      this.inStop = false;
+    } else if (GARAGE.has(tick.pitMode)) {
+      this.beenOnTrack = false;
+      this.inStop = false;
+    } else if (this.beenOnTrack && PIT_ENTRY.has(tick.pitMode)) {
+      this.inStop = true;
+    }
+    const inLane = this.inStop;
+    if (inLane) {
+      if (dt > 0 && dt < 0.5) {
+        pit.lane += dt;
+        if (tick.speed < STATIONARY) pit.stationary += dt;
+      }
+      if (pit.fuel !== null && tick.fuelLitres > pit.fuel + 0.01) pit.fuelAdded += tick.fuelLitres - pit.fuel;
+      for (let w = 0; w < 4; w++) {
+        const jumped = pit.temps !== null && pit.temps[w] > 0 && Math.abs(tick.tyreTempC[w] - pit.temps[w]) > TYRE_SWAP_JUMP;
+        const renewed = pit.wear !== null && tick.tyreWear[w] < pit.wear[w] - TYRE_SWAP_WEAR;
+        if (jumped || renewed) pit.changed.add(w);
+      }
+    }
+    pit.fuel = inLane ? tick.fuelLitres : null;
+    pit.temps = inLane ? [...tick.tyreTempC] : null;
+    pit.wear = inLane ? [...tick.tyreWear] : null;
   }
 
   private append(lap: LapInProgress, tick: Tick): void {
@@ -219,6 +302,11 @@ export class LapBuilder {
       const dt = t - lap.lastT;
       if (dt > 0 && dt < 0.5) this.tickInterval = this.tickInterval * 0.9 + dt * 0.1;
     }
+    this.accountPit(lap, tick, first ? 0 : t - lap.lastT);
+    lap.position = tick.position ?? 0;
+    lap.gapAhead = tick.gapAhead ?? null;
+    lap.gapBehind = tick.gapBehind ?? null;
+    lap.conditions = this.conditions;
 
     // The game only sends whole metres, and at speed the car covers more than a
     // metre per tick. Dead-reckon from speed, then keep the estimate inside the
@@ -292,7 +380,27 @@ export class LapBuilder {
         tyreWear: lap.tyreWear,
         offTrackCount: lap.offTrackCount,
         sampleCount: tr.t.length,
+        context: lapContext(lap),
       },
     };
   }
+}
+
+function lapContext(lap: LapInProgress): LapContext {
+  const c = lap.conditions;
+  return {
+    position: lap.position,
+    cars: c?.cars ?? 0,
+    gapAhead: lap.gapAhead,
+    gapBehind: lap.gapBehind,
+    airC: c?.airC ?? 0,
+    trackC: c?.trackC ?? 0,
+    rain: c?.rain ?? 0,
+    fuel: lap.fuelEnd ?? 0,
+    pitLane: lap.pit.lane,
+    pitStationary: lap.pit.stationary,
+    fuelAdded: lap.pit.fuelAdded,
+    tyresChanged: lap.pit.changed.size,
+    flags: lap.pit.flags,
+  };
 }

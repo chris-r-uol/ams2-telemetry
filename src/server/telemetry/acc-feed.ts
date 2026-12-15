@@ -466,6 +466,9 @@ export class AccFeed implements GameFeed {
       pitMode: this.pitMode(g, lapTime),
       raceState: 'racing',
       position: g.position,
+      // Milliseconds: ahead is positive, behind negative, and zero when there's no car there.
+      gapAhead: g.gapAhead > 0 ? g.gapAhead / 1000 : null,
+      gapBehind: g.gapBehind !== 0 ? Math.abs(g.gapBehind) / 1000 : null,
       flag: FLAG[ACC_FLAGS[g.flag] ?? 'none'] ?? 'none',
       speed,
       throttle: p.gas,

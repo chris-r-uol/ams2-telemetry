@@ -92,6 +92,33 @@ export interface LapSummary {
   tyreWear: Quad;
   offTrackCount: number;
   sampleCount: number;
+  /** The race around the lap: running order, weather, fuel, pit stop and flags. Laps saved before this existed won't have it. */
+  context?: LapContext;
+}
+
+/** What was going on around a lap, as the lap ended. */
+export interface LapContext {
+  /** Place in the running order, and cars in the session. 0 when the game didn't say. */
+  position: number;
+  cars: number;
+  /** Gap to the car ahead and the car behind in the running order, seconds. Null when there was none or the game didn't say. */
+  gapAhead: number | null;
+  gapBehind: number | null;
+  /** Air and track temperature, °C, and rain from 0 (dry) to 1. */
+  airC: number;
+  trackC: number;
+  rain: number;
+  /** Fuel in the tank, litres. */
+  fuel: number;
+  /** Time in the pit lane during the lap, and stood still there, seconds. Zero on a lap without a stop. */
+  pitLane: number;
+  pitStationary: number;
+  /** Fuel put in during the lap's stop, litres. */
+  fuelAdded: number;
+  /** Wheels that got new tyres during the lap's stop. */
+  tyresChanged: number;
+  /** Flags shown during the lap, in the order they first appeared. */
+  flags: FlagColour[];
 }
 
 export interface TrackInfo {

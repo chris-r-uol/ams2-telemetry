@@ -35,7 +35,18 @@ function pressureScale(values: number[]): number {
   return max > 0 && max < 70 ? 6.894757 : 1;
 }
 
-export function toTick(t: TelemetryPacket, p: ParticipantTiming, viewedIndex: number, at: number): Tick {
+/** A gap AMS2 sends as seconds, or nothing when there's no car there. */
+function gap(seconds: number | undefined): number | null {
+  return seconds !== undefined && seconds > 0 && seconds < 3600 ? seconds : null;
+}
+
+export function toTick(
+  t: TelemetryPacket,
+  p: ParticipantTiming,
+  viewedIndex: number,
+  at: number,
+  timings?: Pick<TimingsPacket, 'splitTimeAhead' | 'splitTimeBehind'>,
+): Tick {
   let offWheels = 0;
   let kerbMask = 0;
   t.terrain.forEach((material, w) => {
@@ -53,6 +64,8 @@ export function toTick(t: TelemetryPacket, p: ParticipantTiming, viewedIndex: nu
     pitMode: p.pitMode,
     raceState: p.raceState,
     position: p.racePosition,
+    gapAhead: gap(timings?.splitTimeAhead),
+    gapBehind: gap(timings?.splitTimeBehind),
     flag: p.flagColour,
     speed: t.speed,
     throttle: t.throttle / 255,
@@ -203,7 +216,7 @@ export class Ams2Feed implements GameFeed {
         }
         const participant = this.timings?.participants[this.viewedIndex];
         if (!participant) break;
-        events.tick(toTick(packet.data, participant, this.viewedIndex, at));
+        events.tick(toTick(packet.data, participant, this.viewedIndex, at, this.timings ?? undefined));
         break;
       }
     }

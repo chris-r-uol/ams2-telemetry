@@ -6,6 +6,7 @@ import type { CornerGripSummary, GripEnvelope, GripRun } from '../../shared/anal
 import type { ResampledLap } from '../../shared/analysis/resample.ts';
 import type { SessionInsights } from '../../shared/analysis/session.ts';
 import type { StintCorner, StintSummary } from '../../shared/analysis/stints.ts';
+import type { Units } from '../../shared/format.ts';
 import type { LapSummary, SessionMeta, SourceStatus } from '../../shared/model/types.ts';
 
 export interface AnalysedLapDto {
@@ -87,6 +88,9 @@ export const api = {
     `/api/compare?${new URLSearchParams({ session, lap: String(lap), refSession, refLap: String(refLap) })}`,
   liveReference: () => '/api/live/reference',
   sessionExport: (id: string) => `/api/sessions/${encodeURIComponent(id)}/export`,
+  /** The printable report, in your units and with the track map turned as the dashboard draws it. */
+  sessionReport: (id: string, units: Units, mirror: boolean) =>
+    `/api/sessions/${encodeURIComponent(id)}/report?${new URLSearchParams({ ...units, ...(mirror ? { mirror: '1' } : {}), lang: navigator.language })}`,
   recordings: () => '/api/recordings',
   recording: (name: string) => `/api/recordings/${encodeURIComponent(name)}`,
   recordingStart: () => '/api/recordings/start',

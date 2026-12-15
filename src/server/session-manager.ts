@@ -198,6 +198,7 @@ export class SessionManager {
 
     this.fillSessionDetails(this.session!, ctx);
     this.builder.trackLength = ctx.track.length;
+    this.builder.conditions = { airC: ctx.ambientC, trackC: ctx.trackC, rain: ctx.rain, cars: ctx.numParticipants };
     const completed = this.builder.push(tick);
     this.lastTick = tick;
     this.recordedLap = tick.lap;

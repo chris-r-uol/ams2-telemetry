@@ -107,6 +107,9 @@ export function SessionView({ id }: { id: string }) {
                 Replay session
               </button>
             ))}
+          <a className="btn" href={api.sessionReport(id, settings.units, mirrorFor(settings, sessionGame(s)))} target="_blank" rel="noopener">
+            Report
+          </a>
           <a className="btn" href={api.sessionExport(id)} download>
             Download lap data
           </a>

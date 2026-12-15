@@ -8,6 +8,7 @@ import { api, useApi } from '../lib/api.ts';
 import { useLive } from '../lib/live.ts';
 import { useRecordings, useStartReplay } from '../lib/replay.ts';
 import { href } from '../lib/router.ts';
+import { mirrorFor, useSettings } from '../lib/settings.ts';
 
 const SOURCE_LABELS: Record<SessionMeta['source'], string> = {
   udp: 'Game',
@@ -22,6 +23,7 @@ export function SessionsView() {
   const recordings = useRecordings();
   const replay = useStartReplay();
   const replaying = useLive((s) => s.status?.replay?.recording ?? null);
+  const settings = useSettings();
   const [track, setTrack] = useState('all');
   const filterId = useId();
 
@@ -87,7 +89,7 @@ export function SessionsView() {
 
       <Card
         title={track === 'all' ? 'All sessions' : track}
-        description={`${shown.length} shown, newest first. Sessions you recorded can be replayed on the Live page.`}
+        description={`${shown.length} shown, newest first. Report opens a summary of the session to save as a PDF. Sessions you recorded can be replayed on the Live page.`}
       >
         {replay.error && (
           <p className="error-text" role="alert">
@@ -106,6 +108,9 @@ export function SessionsView() {
                 <th scope="col" className="num">Laps</th>
                 <th scope="col" className="num">Best lap</th>
                 <th scope="col">Source</th>
+                <th scope="col">
+                  <span className="visually-hidden">Report</span>
+                </th>
                 <th scope="col">
                   <span className="visually-hidden">Replay</span>
                 </th>
@@ -132,6 +137,18 @@ export function SessionsView() {
                     </td>
                     <td className="num">{formatLapTime(best?.lapTime)}</td>
                     <td>{SOURCE_LABELS[session.source]}</td>
+                    <td>
+                      {session.laps.length > 0 && (
+                        <a
+                          className="btn btn-small"
+                          href={api.sessionReport(session.id, settings.units, mirrorFor(settings, sessionGame(session)))}
+                          target="_blank"
+                          rel="noopener"
+                        >
+                          Report<span className="visually-hidden"> on {sessionTitle(session)}, {formatSessionDate(session.startedAt)}</span>
+                        </a>
+                      )}
+                    </td>
                     <td>
                       {recordingFor.has(session.id) &&
                         (replaying === recordingFor.get(session.id) ? (
